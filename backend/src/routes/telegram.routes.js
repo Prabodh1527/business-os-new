@@ -161,14 +161,26 @@ router.post("/connect", async (req, res) => {
       return res.status(404).json({ success: false, message: "Tenant record not found." });
     }
 
-    // Update tenant configuration while preserving existing preferences
-    tenant.telegramConfig = {
-      ...(tenant.telegramConfig || {}),
-      botToken: token,
-      botUsername: verification.bot.username,
-      connected: true,
-      connectedAt: new Date(),
-    };
+    // Update tenant configuration cleanly while preserving existing preferences
+    if (!tenant.telegramConfig) {
+      tenant.telegramConfig = {};
+    }
+    tenant.telegramConfig.botToken = token;
+    tenant.telegramConfig.botUsername = verification.bot.username;
+    tenant.telegramConfig.connected = true;
+    tenant.telegramConfig.connectedAt = new Date();
+    if (!tenant.telegramConfig.notificationPreferences) {
+      tenant.telegramConfig.notificationPreferences = {
+        appointments: true,
+        invoices: true,
+        tasks: true,
+        leaves: true,
+        inventory: true,
+        purchaseOrders: true,
+        dailySummary: true,
+        dailySummaryTime: "09:00",
+      };
+    }
     await tenant.save();
 
     // Start live long-polling for real-time messages
@@ -212,6 +224,9 @@ router.post("/disconnect", async (req, res) => {
       stopTelegramBotPolling(currentToken);
     }
 
+    if (!tenant.telegramConfig) {
+      tenant.telegramConfig = {};
+    }
     tenant.telegramConfig.connected = false;
     tenant.telegramConfig.connectedAt = null;
     await tenant.save();
@@ -286,10 +301,21 @@ router.put("/preferences", async (req, res) => {
     }
 
     if (notificationPreferences && typeof notificationPreferences === "object") {
-      tenant.telegramConfig.notificationPreferences = {
-        ...tenant.telegramConfig.notificationPreferences,
-        ...notificationPreferences,
-      };
+      if (!tenant.telegramConfig.notificationPreferences) {
+        tenant.telegramConfig.notificationPreferences = {
+          appointments: true,
+          invoices: true,
+          tasks: true,
+          leaves: true,
+          inventory: true,
+          purchaseOrders: true,
+          dailySummary: true,
+          dailySummaryTime: "09:00",
+        };
+      }
+      Object.keys(notificationPreferences).forEach((key) => {
+        tenant.telegramConfig.notificationPreferences[key] = notificationPreferences[key];
+      });
     }
 
     await tenant.save();
