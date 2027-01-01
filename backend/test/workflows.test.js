@@ -70,6 +70,16 @@ test("Business OS isolated HTTP workflows", async t => {
     assert.equal((await request("leaves", staff.token)).data[0].status, "Approved");
     assert.equal((await request("attendance?date=2035-01-02", token)).data[0].status, "On Leave");
   });
+  await t.test("employee profile allowlist, workspace and notifications", async () => {
+    await request("employees/me", staff.token, { city: "Lake City", role: "OWNER", email: "wrong@example.test" }, 200, "PATCH");
+    const profile = (await request("employees/me", staff.token)).data;
+    assert.equal(profile.email, employee.data.email);
+    assert.equal(profile.city, "Lake City");
+    assert.equal(profile.role, "Designer");
+    assert.equal((await request("tenant/me", staff.token)).data.companyName, (await request("tenant/me", token)).data.companyName);
+    await request("notifications/read-all", staff.token, {}, 200, "PATCH");
+    assert.equal((await request("notifications", staff.token)).unreadCount, 0);
+  });
   await t.test("Masters, booking prices and staff schedule", async () => {
     const route = "public/booking/" + a.tenant._id;
     const service = { type: "Services", name: "Design", value: { price: 280, duration: 45 } };
@@ -96,8 +106,14 @@ test("Business OS isolated HTTP workflows", async t => {
     assert.ok((await request("masters?type=Leave%20Type", staff.token)).data.some(row => row.name === "Study"));
   });
   await t.test("stock, failed reservations, custom payments and rounding", async () => {
-    const p = (await request("inventory", token, { name: "Paper", sku: "P1", quantity: 5, minStockThreshold: 3, taxRate: 7.5 }, 201)).data;
+    const category = (await request("masters", token, { type: "Product Category", name: "Supplies" }, 201)).data;
+    const unit = (await request("masters", token, { type: "Units of Measurement", name: "Ream" }, 201)).data;
+    const p = (await request("inventory", token, { name: "Paper", category: category.name, unit: unit.name, sku: "P1", quantity: 5, minStockThreshold: 3, taxRate: 7.5 }, 201)).data;
     const product = async () => (await request("inventory/" + p._id, token)).data;
+    await request("masters/" + category._id, token, { name: "Office supplies" }, 200, "PATCH");
+    await request("masters/" + unit._id, token, { isActive: false }, 200, "PATCH");
+    assert.equal((await product()).category, "Supplies");
+    assert.equal((await product()).unit, "Ream");
     const item = { inventoryId: p._id, name: p.name, quantity: 2, unitPrice: 10, taxRate: p.taxRate };
     const order = { customer: "Robin", paymentMethod: "Local transfer", items: [item] };
     await request("invoices", token, { ...order, items: [item, { ...item, inventoryId: b.tenant._id }] }, 400);
@@ -222,7 +238,7 @@ test("Business OS isolated HTTP workflows", async t => {
     const { checkBrowser } = await import("./browser.mjs");
     await checkBrowser({t,server,request,token,a,employee,password});
   }
-  await t.test("configuration lifecycle, CRM to booking, invoice and reporting", async () => {
+  await t.test("configuration lifecycle, CRM to booking, invoice and reporting", async context => {
     const defaults = await request("masters?type=Payment%20Method",token);
     assert.ok(defaults.data.some(m => m.name === "Cash"));
     const masterId = defaults.data[0]._id;
@@ -243,6 +259,14 @@ test("Business OS isolated HTTP workflows", async t => {
     const payload = {sourceAppointment:booking._id,customer:event.customer,items:[{name:event.service,quantity:1,unitPrice:90}]};
     await request("invoices",b.token,payload,400);
     const invoice = (await request("invoices",token,payload,201)).data;
+    const document = "invoices/" + invoice._id + "/send";
+    const recipient = { email: "billing@example.test" };
+    const transport = context.mock.method(mail, "send", async () => { throw new MailError("DELIVERY"); });
+    await request(document, token, recipient, 503);
+    transport.mock.mockImplementation(async () => true);
+    await request(document, token, recipient);
+    const pdf = transport.mock.calls.at(-1).arguments[0].attachments[0].content;
+    assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
     assert.equal(invoice.customerId,customer._id);
     await request("invoices",token,payload,409);
     const before = (await request("analytics",token)).data.summary.totalRevenue;

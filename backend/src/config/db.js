@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 
 let mainDbConnection = null;
 
-function configureDns(uri) {
+export function configureDns(uri) {
   const setting = process.env.MONGO_DNS_SERVERS?.trim();
   if (!setting || !uri.startsWith("mongodb+srv://")) return;
 

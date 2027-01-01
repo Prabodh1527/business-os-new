@@ -6,6 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "test": "node --test test/mail.test.js test/workflows.test.js",
+    "check:smtp": "node test/smtp-check.mjs",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },
