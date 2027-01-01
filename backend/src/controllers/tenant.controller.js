@@ -1,3 +1,4 @@
+import { mail } from "../services/mail.js";
 import Tenant from "../models/Tenant.js";
 
 function profile(tenant) {
@@ -31,7 +32,8 @@ export const getMyTenant = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      smtpConfigured: req.user.role === "EMPLOYEE" ? undefined : Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
+      smtpStatus: req.user.role === "EMPLOYEE" ? undefined : mail.status(),
+      smtpConfigured: req.user.role === "EMPLOYEE" ? undefined : mail.configured(),
       data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType } : profile(tenant),
     });
   } catch (error) {

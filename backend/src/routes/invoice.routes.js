@@ -2,7 +2,7 @@ import Appointment from "../models/appointment.model.js";
 import Customer from "../models/customer.model.js";
 import express from "express";
 import { saveWithStock, validateLines } from "../services/invoiceStock.js";
-import { createTransporter } from "../utils/email.js";
+import { mail, mailFailure, escapeHtml } from "../services/mail.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
 import Invoice from "../models/invoice.model.js";
@@ -21,12 +21,8 @@ router.use(protect, attachTenantDB);
 // EMAIL HELPERS
 // ==========================================
 const sendPaymentReceiptEmail = async (invoice, paymentAmount) => {
-  if (!invoice.customer?.email || !process.env.SMTP_USER || !process.env.SMTP_PASS) return;
-
+  if (!invoice.customer?.email || !mail.configured()) return;
   try {
-    const transporter = createTransporter();
-    if (!transporter) return;
-
     const isFullyPaid = invoice.status === "PAID";
     const emailSubject = isFullyPaid
       ? `Payment Received - Invoice #${invoice.invoiceNumber} Fully Paid`
@@ -37,25 +33,24 @@ const sendPaymentReceiptEmail = async (invoice, paymentAmount) => {
         <div style="max-width: 550px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 30px;">
           <h2 style="color: #4F46E5; margin: 0 0 5px 0;">BUSINESS OS</h2>
           <h3 style="margin: 0 0 20px 0; color: #1e293b;">Payment Confirmation Receipt</h3>
-          <p>Dear <strong>${invoice.customer.name}</strong>,</p>
-          <p>We received a payment of <strong>₹${paymentAmount.toLocaleString("en-IN")}</strong> for Invoice <strong>#${invoice.invoiceNumber}</strong>.</p>
+          <p>Dear <strong>${escapeHtml(invoice.customer.name)}</strong>,</p>
+          <p>We received a payment of <strong>₹${paymentAmount.toLocaleString("en-IN")}</strong> for Invoice <strong>#${escapeHtml(invoice.invoiceNumber)}</strong>.</p>
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; background-color: #f8fafc; border-radius: 6px; font-size: 14px;">
-            <tr><td style="padding: 12px 16px;">Grand Total:</td><td style="padding: 12px 16px; text-align: right;">₹${invoice.grandTotal.toLocaleString("en-IN")}</td></tr>
+            <tr><td style="padding: 12px 16px;">Grand Total:</td><td style="padding: 12px 16px; text-align: right;">₹${escapeHtml(invoice.grandTotal.toLocaleString("en-IN"))}</td></tr>
             <tr><td style="padding: 12px 16px;">Payment Made Now:</td><td style="padding: 12px 16px; text-align: right; color: #10B981; font-weight: bold;">₹${paymentAmount.toLocaleString("en-IN")}</td></tr>
-            <tr><td style="padding: 12px 16px;">Remaining Balance:</td><td style="padding: 12px 16px; text-align: right; color: ${isFullyPaid ? "#10B981" : "#dc2626"}; font-weight: bold;">₹${invoice.balanceDue.toLocaleString("en-IN")}</td></tr>
+            <tr><td style="padding: 12px 16px;">Remaining Balance:</td><td style="padding: 12px 16px; text-align: right; color: ${isFullyPaid ? "#10B981" : "#dc2626"}; font-weight: bold;">₹${escapeHtml(invoice.balanceDue.toLocaleString("en-IN"))}</td></tr>
           </table>
         </div>
       </div>
     `;
 
-    await transporter.sendMail({
-      from: `"Business OS" <${process.env.SMTP_USER}>`,
+    await mail.send({
       to: invoice.customer.email,
       subject: emailSubject,
       html: htmlContent,
     });
   } catch (mailErr) {
-    console.error("⚠️ Email receipt error:", mailErr.message);
+    console.warn("Payment saved. Receipt email unconfirmed.");
   }
 };
 
@@ -504,32 +499,24 @@ router.post("/:id/send", async (req, res) => {
       return res.status(400).json({ success: false, message: "Customer email address is required to send invoice." });
     }
 
-    const transporter = createTransporter();
-    if (!transporter) {
-      return res.status(400).json({
-        success: false,
-        message: "SMTP configuration is missing. Configure SMTP_USER and SMTP_PASS.",
-      });
-    }
-
     const tenant = (await Tenant.findOne({ _id: req.tenantId })) || (await Tenant.findOne({ ownerId: req.user?._id }));
     const pdfBuffer = await generateInvoicePdfBuffer(invoice, tenant);
 
-    await transporter.sendMail({
-      from: `"${tenant?.companyName || "Business OS"}" <${process.env.SMTP_USER}>`,
+    await mail.send({
+      senderName: tenant?.companyName || "Business OS",
       to: recipientEmail,
       subject: `Invoice #${invoice.invoiceNumber} from ${tenant?.companyName || "Business OS"}`,
       html: `
         <div style="font-family: Arial, sans-serif; background-color: #f8fafc; padding: 25px;">
           <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 28px;">
-            <h2 style="color: #4f46e5; margin: 0 0 8px 0;">${tenant?.companyName || "Business OS"}</h2>
-            <h3 style="margin: 0 0 16px 0; color: #1e293b;">Invoice #${invoice.invoiceNumber}</h3>
-            <p>Dear <strong>${invoice.customer?.name || "Valued Client"}</strong>,</p>
+            <h2 style="color: #4f46e5; margin: 0 0 8px 0;">${escapeHtml(tenant?.companyName || "Business OS")}</h2>
+            <h3 style="margin: 0 0 16px 0; color: #1e293b;">Invoice #${escapeHtml(invoice.invoiceNumber)}</h3>
+            <p>Dear <strong>${escapeHtml(invoice.customer?.name || "Valued Client")}</strong>,</p>
             <p>Please find attached the official tax invoice for your recent transaction.</p>
             <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: #f8fafc; border-radius: 8px; font-size: 14px;">
               <tr><td style="padding: 10px 14px; color: #64748b;">Grand Total:</td><td style="padding: 10px 14px; text-align: right; font-weight: bold;">₹${Number(invoice.grandTotal || 0).toLocaleString("en-IN")}</td></tr>
               <tr><td style="padding: 10px 14px; color: #64748b;">Amount Paid:</td><td style="padding: 10px 14px; text-align: right; color: #10b981; font-weight: bold;">₹${Number(invoice.amountPaid || 0).toLocaleString("en-IN")}</td></tr>
-              <tr><td style="padding: 10px 14px; color: #64748b;">Balance Due:</td><td style="padding: 10px 14px; text-align: right; color: ${invoice.balanceDue > 0 ? "#dc2626" : "#10b981"}; font-weight: bold;">₹${Number(invoice.balanceDue || 0).toLocaleString("en-IN")}</td></tr>
+              <tr><td style="padding: 10px 14px; color: #64748b;">Balance Due:</td><td style="padding: 10px 14px; text-align: right; color: ${escapeHtml(invoice.balanceDue > 0 ? "#dc2626" : "#10b981")}; font-weight: bold;">₹${Number(invoice.balanceDue || 0).toLocaleString("en-IN")}</td></tr>
             </table>
             <p style="font-size: 13px; color: #64748b;">The complete itemized invoice PDF has been attached to this email.</p>
           </div>
@@ -554,11 +541,10 @@ router.post("/:id/send", async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Invoice #${invoice.invoiceNumber} successfully emailed to ${recipientEmail}`,
+      message: `Mail server accepted invoice #${invoice.invoiceNumber} for ${recipientEmail}.`,
     });
   } catch (err) {
-    console.error("❌ Email invoice error:", err);
-    return res.status(500).json({ success: false, message: err.message });
+    return mailFailure(res, err);
   }
 });
 

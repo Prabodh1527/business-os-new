@@ -4,7 +4,7 @@ import express from "express";
 import cors from "cors";
 // Database connection
 import connectDB from "./config/db.js";
-import { createTransporter } from "./utils/email.js";
+import { mail } from "./services/mail.js";
 
 // Import route handlers
 import fileRoutes from "./routes/file.routes.js";
@@ -82,21 +82,6 @@ app.use((req, res, next) => {
   }
   next();
 });
-
-// NODEMAILER VERIFY
-// ==========================================
-const startupTransporter = createTransporter();
-if (startupTransporter) {
-  startupTransporter.verify((error) => {
-    if (error) {
-      console.error("❌ Nodemailer Transporter Error:", error.message);
-    } else {
-      console.log("✅ SMTP Mailer is ready to send emails");
-    }
-  });
-} else {
-  console.warn("⚠️ SMTP credentials missing in server environment variables (SMTP_USER / SMTP_PASS)");
-}
 
 // ==========================================
 // API ROUTES
@@ -181,6 +166,10 @@ const startServer = async () => {
   try {
     // 1. Connect to MongoDB first
     await connectDB();
+    mail.verify().then(
+      () => console.log("SMTP authentication succeeded."),
+      error => console.warn(error.message)
+    );
 
     // 2. Start HTTP Listener
     const server = app.listen(PORT, process.env.HOST || undefined, async () => {

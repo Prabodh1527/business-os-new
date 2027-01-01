@@ -15,6 +15,7 @@ test("Business OS isolated HTTP workflows", async t => {
     DOTENV_CONFIG_PATH: "nonexistent-test-environment", NODE_ENV: "test",
     MONGO_URI: db.getUri("business_os_test"), JWT_SECRET: randomBytes(48).toString("hex"),
   });
+  const { mail, MailError } = await import("../src/services/mail.js");
   const { app } = await import("../src/server.js");
   await mongoose.connect(process.env.MONGO_URI);
   const server = app.listen(Number(process.env.TEST_PORT || 0), "127.0.0.1");
@@ -165,12 +166,43 @@ test("Business OS isolated HTTP workflows", async t => {
     const path = "payroll/" + payroll._id;
     await request(path + "/pay", token, {}, 400);
     await request(path + "/payslip", staff.token, null, 404);
+    await request(path + "/send", token, {}, 409);
     await request(path + "/approve", token, {});
     await request(path + "/pay", token, { paymentRef: "Test" });
     assert.equal((await request("payroll/calculate", token, { month })).data[0].status, "Paid");
     const pdf = await fetch("http://127.0.0.1:" + server.address().port + "/api/" + path + "/payslip",
       { headers: { Authorization: "Bearer " + staff.token } });
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
+  });
+  await t.test("mail acceptance, payroll PDFs and failed reset cleanup", async context => {
+    const { default: User } = await import("../src/models/User.js");
+    const email = "beta@example.test";
+    const month = "January 2035";
+    context.mock.method(mail, "configured", () => true);
+    const send = context.mock.method(mail, "send", async () => { throw new MailError("AUTH"); });
+    await request("auth/forgot-password", null, { email }, 503);
+    assert.equal(await User.exists({ email, resetOtp: { $exists: true } }), null);
+    const result = await request("payroll/send-all", token, { month }, 503);
+    assert.equal(result.sentCount, 0);
+    assert.equal(result.failedCount, 1);
+    send.mock.mockImplementation(async () => true);
+    assert.equal((await request("payroll/send-all", token, { month })).sentCount, 1);
+    const statement = send.mock.calls.at(-1).arguments[0];
+    assert.equal(statement.to, employee.data.email);
+    assert.equal(statement.attachments[0].content.subarray(0, 4).toString(), "%PDF");
+    await request("masters/send-greeting", token, { employeeId: employee.data._id, email: "other@example.test", message: "<test>" });
+    const greeting = send.mock.calls.at(-1).arguments[0];
+    assert.equal(greeting.to, employee.data.email);
+    assert.match(greeting.html, /&lt;test&gt;/);
+    const account = await owner("Recovery");
+    const address = "recovery@example.test";
+    await request("auth/forgot-password", null, { email: address });
+    const otp = send.mock.calls.at(-1).arguments[0].html.match(/>\s*(\d{6})\s*</)?.[1];
+    assert.ok(otp);
+    const reset = { email: address, otp, newPassword: randomBytes(16).toString("hex") };
+    await request("auth/reset-password", null, reset);
+    await request("auth/reset-password", null, reset, 400);
+    await request("tenant/me", account.token, null, 401);
   });
   await t.test("workspace boundaries, recovery without SMTP and password rotation", async () => {
     const email = "Beta@example.test";

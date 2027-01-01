@@ -7,7 +7,7 @@ import crypto from "crypto";
 
 import User from "../models/User.js";
 import Tenant from "../models/Tenant.js";
-import { createTransporter } from "../utils/email.js";
+import { mail } from "../services/mail.js";
 
 const router = express.Router();
 
@@ -488,7 +488,7 @@ router.post(
           email: normalizedEmail,
         });
 
-      if (!createTransporter()) return res.status(503).json({ success: false, message: "Password reset email is unavailable. Please contact your administrator." });
+      if (!mail.configured()) return res.status(503).json({ success: false, message: "Password reset email is unavailable. Contact your administrator." });
       if (!user) return res.json({ success: true, message: "If the account exists, a reset code will be emailed." });
 
       const otp = crypto.randomInt(100000, 1000000).toString();
@@ -502,20 +502,7 @@ router.post(
         validateModifiedOnly: true,
       });
 
-      // ------------------------------------------
-      // SEND EMAIL
-      // ------------------------------------------
-      const transporter = createTransporter();
-
-      if (!transporter) {
-        return res.status(500).json({
-          success: false,
-          message: "Email delivery service is not configured on this server. Please ensure SMTP_USER and SMTP_PASS are set in your hosting environment variables (e.g. Render Dashboard).",
-        });
-      }
-
       const mailOptions = {
-        from: `Business OS <${process.env.SMTP_USER}>`,
         to: normalizedEmail,
         subject: "Password Reset OTP - Business OS",
         html: `
@@ -541,32 +528,19 @@ router.post(
       };
 
       try {
-        await transporter.sendMail(mailOptions);
-        console.log(`✅ Password reset OTP sent to ${normalizedEmail}`);
-      } catch (mailErr) {
-        console.error("❌ Email delivery failed:", mailErr.message);
-        return res.status(500).json({
-          success: false,
-          message: `Email delivery failed: ${mailErr.message}. Verify that SMTP_USER and Gmail App Password are valid in hosting environment variables.`,
-        });
+        await mail.send(mailOptions);
+      } catch {
+        await User.updateOne({ _id: user._id, resetOtp: user.resetOtp },
+          { $unset: { resetOtp: 1, resetOtpExpire: 1 } });
+        return res.status(503).json({ success: false, message: "Reset email unavailable. Contact your administrator or try again later." });
       }
 
       return res.status(200).json({
         success: true,
         message: "If the account exists, a reset code will be emailed.",
       });
-    } catch (error) {
-      console.error(
-        "Forgot Password Error:",
-        error
-      );
-
-      return res.status(500).json({
-        success: false,
-        message:
-          error.message ||
-          "Server error while sending OTP.",
-      });
+    } catch {
+      return res.status(500).json({ success: false, message: "Could not process password reset." });
     }
   }
 );

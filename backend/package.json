@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
-    "test": "node --test test/workflows.test.js",
+    "test": "node --test test/mail.test.js test/workflows.test.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },

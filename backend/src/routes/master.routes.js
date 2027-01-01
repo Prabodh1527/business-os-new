@@ -1,3 +1,4 @@
+import { mailFailure } from "../services/mail.js";
 import { addDefaults } from "../services/masterDefaults.js";
 import express from "express";
 
@@ -68,33 +69,15 @@ router.post("/send-greeting", async (req, res) => {
 
     const {
       employeeId,
-      email: targetEmail,
-      employeeName: targetName,
       occasion = "BIRTHDAY",
       message = "",
       photoUrl = "",
     } = req.body;
 
-    let recipientEmail = targetEmail;
-    let recipientName = targetName;
-
-    if (employeeId) {
-      const emp = await Employee.findOne({
-        _id: employeeId,
-        tenantId: req.tenantId,
-      });
-      if (emp) {
-        recipientEmail = recipientEmail || emp.email;
-        recipientName = recipientName || emp.name;
-      }
-    }
-
-    if (!recipientEmail) {
-      return res.status(400).json({
-        success: false,
-        message: "Recipient employee email is required to send greeting.",
-      });
-    }
+    const employee = typeof employeeId === "string" && /^[a-f\d]{24}$/i.test(employeeId)
+      ? await Employee.findOne({ _id: employeeId, tenantId: req.tenantId }) : null;
+    if (!employee?.email) return res.status(400).json({ success: false, message: "Choose a workspace employee with an email address." });
+    const { email: recipientEmail, name: recipientName } = employee;
 
     let companyName = "Business OS";
     if (req.tenantId) {
@@ -104,7 +87,7 @@ router.post("/send-greeting", async (req, res) => {
       }
     }
 
-    const sent = await sendCelebrationEmail({
+    await sendCelebrationEmail({
       to: recipientEmail,
       employeeName: recipientName || "Team Member",
       companyName,
@@ -113,23 +96,12 @@ router.post("/send-greeting", async (req, res) => {
       photoUrl,
     });
 
-    if (!sent) {
-      return res.status(500).json({
-        success: false,
-        message: "Failed to dispatch email. Please check SMTP configuration in environment.",
-      });
-    }
-
     return res.status(200).json({
       success: true,
-      message: `Celebration greeting successfully delivered to ${recipientName} (${recipientEmail}).`,
+      message: `Mail server accepted the greeting for ${recipientName}.`,
     });
   } catch (error) {
-    console.error("❌ Send Greeting Error:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to send greeting.",
-    });
+    return mailFailure(res, error);
   }
 });
 

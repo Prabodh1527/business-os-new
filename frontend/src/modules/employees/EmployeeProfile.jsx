@@ -218,8 +218,6 @@ export default function OwnerEmployeeProfile() {
     try {
       await API.post("/masters/send-greeting", {
         employeeId: employee._id,
-        email: employee.email,
-        employeeName: employee.name,
         occasion: greetingOccasion,
         message: greetingMsg,
       });

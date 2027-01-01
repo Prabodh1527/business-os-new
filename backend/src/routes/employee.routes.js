@@ -1,7 +1,7 @@
 import express from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import { createTransporter } from "../utils/email.js";
+import { mail, escapeHtml } from "../services/mail.js";
 
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -453,17 +453,9 @@ router.post("/", async (req, res) => {
       employee: newEmployee, data: newEmployee,
     });
     // Send Login Credentials
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return manualDelivery();
-    }
-
     try {
-      const transporter = createTransporter()
-
-      const portalUrl = process.env.CLIENT_URL || "http://localhost:5173";
-
-      await transporter.sendMail({
-        from: `"Business OS" <${process.env.SMTP_USER}>`,
+      const portalUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+      await mail.send({
         to: normalizedEmail,
         subject: "Your Employee Portal Login Credentials",
         html: `
@@ -471,14 +463,14 @@ router.post("/", async (req, res) => {
             <div style="background: #4f46e5; color: white; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
               <h2 style="margin: 0;">Welcome to Business OS</h2>
             </div>
-            <p>Hello <strong>${name.trim()}</strong>,</p>
+            <p>Hello <strong>${escapeHtml(name.trim())}</strong>,</p>
             <p>Your employee portal profile has been created.</p>
             <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
-              <p style="margin: 5px 0;"><strong>Employee ID:</strong> ${employeeId}</p>
-              <p style="margin: 5px 0;"><strong>Portal Email:</strong> ${normalizedEmail}</p>
-              <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #4f46e5;">${tempPassword}</code></p>
+              <p style="margin: 5px 0;"><strong>Employee ID:</strong> ${escapeHtml(employeeId)}</p>
+              <p style="margin: 5px 0;"><strong>Portal Email:</strong> ${escapeHtml(normalizedEmail)}</p>
+              <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #4f46e5;">${escapeHtml(tempPassword)}</code></p>
             </div>
-            <p><a href="${portalUrl}/login?role=employee" style="display: inline-block; background: #4f46e5; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">Login to Portal</a></p>
+            <p><a href="${escapeHtml(portalUrl)}/login?role=employee" style="display: inline-block; background: #4f46e5; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">Login to Portal</a></p>
           </div>
         `,
       });
@@ -488,7 +480,7 @@ router.post("/", async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Employee registered successfully and login credentials were sent by email.",
+      message: "Employee registered. The mail server accepted the invitation.",
       employee: newEmployee,
       data: newEmployee,
     });

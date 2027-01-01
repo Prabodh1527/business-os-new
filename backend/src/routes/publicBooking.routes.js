@@ -185,7 +185,7 @@ router.post("/:slug", async (req, res) => {
 
     // 5. Send Email to Customer
     if (customerEmail) {
-      sendAppointmentEmail(appointment, "CONFIRMED").catch(() => {});
+      sendAppointmentEmail(appointment, appointment.status).catch(() => {});
     }
 
     // 6. Send Telegram & WhatsApp Notifications Automatically

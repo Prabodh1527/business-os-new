@@ -73,7 +73,7 @@ export default function Integrations() {
   const [connected, setConnected] = useState({});
   const integrations = defaultIntegrations.map(item => ({ ...item, connected: Boolean(connected[item.type]) }));
   useEffect(() => {
-    API.get("/tenant/me").then(({ data }) => setConnected(previous => ({ ...previous, email: data.smtpConfigured }))).catch(() => {});
+    API.get("/tenant/me").then(({ data }) => setConnected(previous => ({ ...previous, email: data.smtpStatus === "Authenticated", smtpStatus: data.smtpStatus }))).catch(() => {});
     API.get("/appointments/services").then(({ data }) => setConnected(previous => ({ ...previous, website: data.data.length > 0 }))).catch(() => {});
   }, []);
 
@@ -850,7 +850,7 @@ export default function Integrations() {
                         : "bg-slate-800 text-slate-400"
                     }`}
                   >
-                    {item.connected ? "Active" : "Disconnected"}
+                    {item.type === "email" ? (item.connected ? "Authenticated" : "Unverified") : item.connected ? "Active" : "Disconnected"}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">{item.description}</p>
@@ -858,7 +858,7 @@ export default function Integrations() {
 
               <div className="pt-2">
                 {item.type === "website" ? <a className="text-indigo-300" href="/appointments">Manage booking services</a> :
-                  <p className="text-xs text-slate-400">{item.type === "email" ? "Configured on the server using SMTP credentials." : "This connector is not installed."}</p>}
+                  <p className="text-xs text-slate-400">{item.type === "email" ? (item.connected ? "SMTP authentication succeeded. Inbox delivery depends on the provider." : connected.smtpStatus || "Unable to verify server email settings.") : "This connector is not installed."}</p>}
               </div>
             </div>
           ))}

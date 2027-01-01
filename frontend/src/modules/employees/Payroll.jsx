@@ -182,7 +182,7 @@ export default function Payroll() {
     setSuccessMsg("");
     try {
       const res = await sendPayslipEmail(record._id, token);
-      setSuccessMsg(res.message || "Payslip successfully delivered via email.");
+      setSuccessMsg(res.message || "Mail server accepted the payslip.");
       await loadData();
     } catch (err) {
       setError(err.message || "Failed to send payslip email.");
@@ -193,13 +193,14 @@ export default function Payroll() {
 
   // Bulk Email Payslips for entire month
   const handleBulkEmailPayslips = async () => {
-    if (!window.confirm(`Are you sure you want to email payslips to ALL employees for ${selectedMonth}?`)) return;
+    if (!window.confirm(`Email all approved and paid payslips, including previously emailed ones, for ${selectedMonth}?`)) return;
     setActionLoading(true);
     setError("");
     setSuccessMsg("");
     try {
       const res = await sendAllPayslips(selectedMonth, token);
-      setSuccessMsg(res.message || `Dispatched payslips for ${selectedMonth}!`);
+      if (res.failedCount) setError(res.message);
+      else setSuccessMsg(res.message);
       await loadData();
     } catch (err) {
       setError(err.message || "Failed to bulk send payslips.");
@@ -512,10 +513,10 @@ export default function Payroll() {
                 onClick={handleBulkEmailPayslips}
                 disabled={!filteredRecords.length || actionLoading}
                 className="flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs font-semibold text-sky-400 hover:bg-sky-500/20 disabled:opacity-50 transition"
-                title="Email PDF payslips to all employees for this month"
+                title="Email approved and paid payslips for this month"
               >
                 <Send size={15} />
-                Email All Payslips
+                Email Final Payslips
               </button>
 
               <button

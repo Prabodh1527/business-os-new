@@ -259,7 +259,7 @@ router.post("/", checkStatus, async (req, res) => {
     }).catch(() => {});
 
     // Send confirmation email to customer (if email exists)
-    sendAppointmentEmail(newAppointment, "CONFIRMED").catch(() => {});
+    sendAppointmentEmail(newAppointment, newAppointment.status).catch(() => {});
 
     // Send Telegram notifications
     notifyAppointmentEvent({
