@@ -1,3 +1,4 @@
+import { API_BASE } from "@/config/apiBase";
 import { AuthContext } from "./AuthContext";
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -6,9 +7,7 @@ import {
   getStoredUser,
 } from "@/services/authService";
 
-const API_BASE =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000";
+
 
 export function AuthProvider({ children }) {
   // Helper to parse JWT and verify expiration

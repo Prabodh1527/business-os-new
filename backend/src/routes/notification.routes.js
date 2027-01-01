@@ -18,7 +18,7 @@ router.get("/", async (req, res) => {
         {
           $or: [
             ...(identity.employeeId ? [{ recipientEmployeeId: identity.employeeId }] : []),
-            ...(identity.email ? [{ recipientEmail: identity.email }] : []),
+            ...(identity.email ? [{ recipientEmail: identity.email, recipientEmployeeId: { $in: ["", null] } }] : []),
           ],
         },
       ];
@@ -85,7 +85,7 @@ router.patch("/:id/read", async (req, res) => {
         ...filter,
         $or: [
           ...(identity.employeeId ? [{ recipientEmployeeId: identity.employeeId }] : []),
-          ...(identity.email ? [{ recipientEmail: identity.email }] : []),
+          ...(identity.email ? [{ recipientEmail: identity.email, recipientEmployeeId: { $in: ["", null] } }] : []),
         ],
       };
       update = { $addToSet: { readBy: req.user._id.toString() } };
@@ -107,7 +107,7 @@ router.patch("/read-all", async (req, res) => {
         tenantId: req.tenantId,
         $or: [
           ...(identity.employeeId ? [{ recipientEmployeeId: identity.employeeId }] : []),
-          ...(identity.email ? [{ recipientEmail: identity.email }] : []),
+          ...(identity.email ? [{ recipientEmail: identity.email, recipientEmployeeId: { $in: ["", null] } }] : []),
         ],
       };
       await Notification.updateMany(filter, { $addToSet: { readBy: req.user._id.toString() } });

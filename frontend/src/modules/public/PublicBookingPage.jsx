@@ -1,10 +1,11 @@
+import { API_BASE } from "@/config/apiBase";
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Calendar, Clock, User, Phone, Mail, CheckCircle2, Sparkles, ChevronRight, Loader2, MessageSquare, Building2 } from "lucide-react";
 import axios from "axios";
 
 // Public unauthenticated axios instance
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const BASE_URL = API_BASE;
 
 export default function PublicBookingPage() {
   const { tenantSlug = "default" } = useParams();

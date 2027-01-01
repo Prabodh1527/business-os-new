@@ -1,3 +1,4 @@
+import { API_BASE } from "@/config/apiBase";
 import { useState } from "react";
 import { Trash2, AlertTriangle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -82,7 +83,7 @@ export default function Security() {
 
     try {
       const response = await fetch(
-        (import.meta.env.VITE_API_URL || "http://localhost:5000") + "/api/auth/update-password",
+        (API_BASE) + "/api/auth/update-password",
         {
           method: "PUT",
           headers: {
@@ -163,7 +164,7 @@ export default function Security() {
 
     try {
       const response = await fetch(
-        (import.meta.env.VITE_API_URL || "http://localhost:5000") + "/api/auth/account",
+        (API_BASE) + "/api/auth/account",
         {
           method: "DELETE",
           headers: {

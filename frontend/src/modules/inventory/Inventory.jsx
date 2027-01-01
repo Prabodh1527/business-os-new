@@ -1,11 +1,11 @@
+import PagedRows from "@/components/common/PagedRows";
+import { API_BASE } from "@/config/apiBase";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import API from "@/api/axios";
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
-const API_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
-  'http://localhost:5000';
+
 
 const API_URL = `${API_BASE}/api/inventory`;
 
@@ -142,7 +142,7 @@ export default function Inventory() {
           0
         );
         const lowCount = normalized.filter(
-          (i) => i.stockQuantity > 0 && i.stockQuantity <= (i.minStockThreshold || 5)
+          (i) => i.stockQuantity > 0 && i.stockQuantity <= (i.minStockThreshold ?? 5)
         ).length;
         const outCount = normalized.filter((i) => i.stockQuantity <= 0).length;
 
@@ -268,12 +268,16 @@ export default function Inventory() {
     }
   };
 
-  const filteredItems = items.filter(
-    (item) =>
-      item.name?.toLowerCase().includes(search.toLowerCase()) ||
-      item.sku?.toLowerCase().includes(search.toLowerCase()) ||
-      item.category?.toLowerCase().includes(search.toLowerCase())
-  );
+  const [category, setCategory] = useState("");
+  const [level, setLevel] = useState("");
+  const [sort, setSort] = useState("");
+  const filteredItems = items.filter(item => {
+    const stock = item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity <= item.minStockThreshold ? "Low stock" : "In stock";
+    return (!level || stock === level) && (!category || item.category === category) &&
+      [item.name, item.sku, item.category].some(value => value.toLowerCase().includes(search.trim().toLowerCase()));
+  });
+  if (sort === "name") filteredItems.sort((a,b) => a.name.localeCompare(b.name));
+  if (sort === "stock") filteredItems.sort((a,b) => a.stockQuantity - b.stockQuantity);
 
   return (
     <div className="p-8 text-slate-100 bg-[#0B0F19] min-h-screen font-sans">
@@ -348,7 +352,20 @@ export default function Inventory() {
         />
       </div>
 
-      {/* Product Data Table */}
+      <div className="flex flex-wrap items-center gap-3 mb-4 text-sm text-slate-300">
+        <select aria-label="Product category" className="bg-slate-900 p-2 rounded" value={category} onChange={e => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {[...new Set([...categories, ...items.map(item => item.category)])].sort().map(c => <option key={c}>{c}</option>)}
+        </select>
+        <select aria-label="Stock level" className="bg-slate-900 p-2 rounded" value={level} onChange={e => setLevel(e.target.value)}>
+          <option value="">All levels</option><option>In stock</option><option>Low stock</option><option>Out of stock</option>
+        </select>
+        <select aria-label="Inventory order" className="bg-slate-900 p-2 rounded" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="">Default order</option><option value="name">Name A to Z</option><option value="stock">Lowest quantity first</option>
+        </select>
+        <span>{filteredItems.length} of {items.length} products</span>
+        <button className="text-indigo-300" onClick={() => {setCategory(""); setLevel(""); setSearch(""); setSort("");}}>Reset filters</button>
+      </div>
       <div className="bg-[#111827] border border-slate-800 rounded-xl overflow-hidden shadow-sm">
         {loading ? (
           <div className="p-12 text-center text-slate-400 text-sm">Loading catalog...</div>
@@ -371,7 +388,7 @@ export default function Inventory() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {filteredItems.map((item, idx) => (
+                <PagedRows rows={filteredItems}>{(item, idx) => (
                   <tr key={item._id || item.id || item.sku || idx} className="hover:bg-slate-800/40 transition">
                     <td className="py-4 px-5 font-mono text-indigo-400">{item.sku}</td>
                     <td className="py-4 px-5 font-medium text-white">{item.name}</td>
@@ -385,14 +402,14 @@ export default function Inventory() {
                         className={`px-2.5 py-1 rounded text-xs font-bold border ${
                           item.stockQuantity <= 0
                             ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                            : item.stockQuantity <= (item.minStockThreshold || 5)
+                            : item.stockQuantity <= (item.minStockThreshold ?? 5)
                             ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 animate-pulse'
                             : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                         }`}
                       >
                         {item.stockQuantity <= 0
                           ? 'OUT OF STOCK'
-                          : item.stockQuantity <= (item.minStockThreshold || 5)
+                          : item.stockQuantity <= (item.minStockThreshold ?? 5)
                           ? 'LOW STOCK'
                           : 'IN STOCK'}
                       </span>
@@ -412,7 +429,7 @@ export default function Inventory() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

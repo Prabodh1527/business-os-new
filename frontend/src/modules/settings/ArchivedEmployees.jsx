@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -256,7 +257,7 @@ export default function ArchivedEmployees() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredArchives.map((a) => (
+                <PagedRows rows={filteredArchives}>{(a) => (
                   <tr key={a._id} className="transition hover:bg-slate-800/40">
                     <td className="px-5 py-4 font-semibold text-white">
                       {a.name}
@@ -315,7 +316,7 @@ export default function ArchivedEmployees() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

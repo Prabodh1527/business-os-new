@@ -6,7 +6,7 @@ import nodemailer from "nodemailer";
  */
 export const createTransporter = () => {
   const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.replace(/\s+/g, "");
+  const pass = process.env.SMTP_PASS;
   if (!user || !pass) {
     return null;
   }
@@ -15,6 +15,7 @@ export const createTransporter = () => {
   const isSecure = port === 465 || !process.env.SMTP_PORT;
 
   return nodemailer.createTransport({
+    ...(process.env.SMTP_SERVICE && !process.env.SMTP_HOST ? { service: process.env.SMTP_SERVICE } : {}),
     host: process.env.SMTP_HOST || "smtp.gmail.com",
     port,
     secure: isSecure,
@@ -22,9 +23,7 @@ export const createTransporter = () => {
       user,
       pass,
     },
-    tls: {
-      rejectUnauthorized: false,
-    },
+    requireTLS: !isSecure,
     connectionTimeout: 15000,
     greetingTimeout: 15000,
     socketTimeout: 20000,

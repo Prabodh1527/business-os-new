@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
 import { useState, useCallback } from "react";
@@ -484,7 +485,7 @@ export default function Attendance() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredRecords.map((r) => (
+                <PagedRows rows={filteredRecords}>{(r) => (
                   <tr key={r._id} className="transition hover:bg-slate-800/40">
                     <td className="px-5 py-4 font-semibold text-white">
                       {r.employeeName}
@@ -543,7 +544,7 @@ export default function Attendance() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

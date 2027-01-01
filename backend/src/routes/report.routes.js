@@ -27,7 +27,7 @@ router.get("/summary", async (req, res) => {
         Employee.find({ tenantId }),
         Expense.find({ tenantId }).sort({ date: -1 }),
         Appointment.find({ tenantId }).sort({ date: -1 }),
-        Attendance.find({ tenantId }).sort({ date: -1 }).limit(200),
+        Attendance.find({ tenantId, date: { $gte: new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10) } }),
         Payroll.find({ tenantId }).sort({ createdAt: -1 }),
       ]);
 
@@ -74,28 +74,19 @@ router.get("/summary", async (req, res) => {
       }
 
       if (!["PAID", "PARTIAL"].includes(inv.status)) return;
-      // Monthly aggregation
-      const invDate = inv.createdAt ? new Date(inv.createdAt) : new Date();
-      const monthName = months[invDate.getMonth()];
-      if (invDate.getFullYear() === now.getFullYear() && monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
-        monthlyRevenueMap[monthName] += paid > 0 ? paid : grandTotal;
+      for (const receipt of inv.receipts()) {
+        const date = new Date(receipt.paidAt);
+        if (date.getUTCFullYear() === new Date().getUTCFullYear()) {
+          monthlyRevenueMap[months[date.getUTCMonth()]] += receipt.amount;
+        }
+        const day = last7DaysMap[date.toISOString().slice(0, 10)];
+        if (day) {
+          day.sales = Math.round((day.sales + receipt.amount) * 100) / 100;
+          day.count++;
+        }
+        const method = String(receipt.method || "").toUpperCase().replaceAll(" ", "_");
+        paymentMethods[Object.hasOwn(paymentMethods, method) ? method : "OTHER"] += receipt.amount;
       }
-
-      // Last 7 days aggregation
-      const dateKey = invDate.toISOString().split("T")[0];
-      if (last7DaysMap[dateKey]) {
-        last7DaysMap[dateKey].sales += paid > 0 ? paid : grandTotal;
-        last7DaysMap[dateKey].count += 1;
-      }
-
-      // Payment method
-      const method = (inv.paymentMethod || "").toUpperCase();
-      if (Object.hasOwn(paymentMethods, method)) {
-        paymentMethods[method] += paid > 0 ? paid : grandTotal;
-      } else {
-        paymentMethods.OTHER += paid > 0 ? paid : grandTotal;
-      }
-
       // Customer spending
       const cName = inv.customer?.name || (typeof inv.customer === "string" ? inv.customer : "Walk-in Client");
       customerSpendMap[cName] = (customerSpendMap[cName] || 0) + (paid > 0 ? paid : grandTotal);
@@ -201,7 +192,7 @@ router.get("/summary", async (req, res) => {
 
     // Attendance weekly distribution
     const weeklyAttendanceMap = {};
-    for (let i = 5; i >= 0; i--) {
+    for (let i = 6; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(d.getDate() - i);
       const dateStr = d.toISOString().split("T")[0];

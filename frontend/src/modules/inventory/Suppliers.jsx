@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useMemo, useCallback } from "react";
 import { Users, Plus, Search, Phone, Mail, MapPin, Trash2, X, Loader2, Pencil } from "lucide-react";
@@ -240,7 +241,7 @@ export default function Suppliers() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredSuppliers.map((s) => (
+                <PagedRows rows={filteredSuppliers}>{(s) => (
                   <tr key={s._id} className="transition hover:bg-slate-800/40">
                     <td className="px-6 py-4">
                       <div className="font-medium text-white">{s.name}</div>
@@ -306,7 +307,7 @@ export default function Suppliers() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

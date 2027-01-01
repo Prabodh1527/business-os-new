@@ -1,7 +1,7 @@
 import express from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import nodemailer from "nodemailer";
+import { createTransporter } from "../utils/email.js";
 
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -458,15 +458,7 @@ router.post("/", async (req, res) => {
     }
 
     try {
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || "smtp.gmail.com",
-        port: Number(process.env.SMTP_PORT || 587),
-        secure: false,
-        auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
-        },
-      });
+      const transporter = createTransporter()
 
       const portalUrl = process.env.CLIENT_URL || "http://localhost:5173";
 

@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { useState, useEffect, useMemo } from "react";
 import {
   CreditCard,
@@ -37,18 +38,21 @@ export default function Payments() {
 
   // Extract paid or partially paid records
   const paymentRecords = useMemo(() => {
-    return invoices
-      .filter((inv) => Number(inv.amountPaid || 0) > 0 || inv.status === "PAID")
-      .map((inv) => ({
+    return invoices.filter(inv => ["PAID", "PARTIAL"].includes(inv.status)).flatMap(inv => {
+      const rows = [...(inv.payments || [])];
+      const earlier = Math.round(((inv.amountPaid || inv.grandTotal) - rows.reduce((sum, p) => sum + p.amount, 0)) * 100) / 100;
+      if (earlier > 0) rows.push({ amount: earlier, method: inv.paymentMethod });
+      return rows.map(row => ({
+        _id: row._id || inv._id,
         id: inv.invoiceNumber,
         customer: inv.customer?.name || "Customer",
-        method: inv.paymentMethod || "UPI",
-        amount: Number(inv.amountPaid || inv.grandTotal || 0),
-        date: inv.updatedAt
-          ? new Date(inv.updatedAt).toLocaleDateString("en-IN")
-          : "N/A",
+        method: row.method === "PENDING" ? "Unspecified" : row.method || "Other",
+        amount: row.amount,
+        day: row.paidAt?.slice(0, 10) || "",
+        date: row.paidAt ? new Date(row.paidAt).toLocaleDateString("en-IN") : "Legacy total (date unknown)",
         status: inv.status,
       }));
+    }).sort((a, b) => b.day.localeCompare(a.day));
   }, [invoices]);
 
   // Aggregate Payment Statistics
@@ -60,9 +64,9 @@ export default function Payments() {
 
     paymentRecords.forEach((p) => {
       totalCollected += p.amount;
-      if (p.method === "UPI") {
+      if (p.method.toUpperCase() === "UPI") {
         upiTotal += p.amount;
-      } else if (p.method === "BANK_TRANSFER" || p.method === "CARD") {
+      } else if (/^(BANK[ _]TRANSFER|CARD)$/i.test(p.method)) {
         bankTotal += p.amount;
       }
     });
@@ -95,15 +99,13 @@ export default function Payments() {
     ];
   }, [paymentRecords]);
 
-  // Filter Payments
-  const filteredPayments = useMemo(() => {
-    return paymentRecords.filter(
-      (p) =>
-        p.id.toLowerCase().includes(search.toLowerCase()) ||
-        p.customer.toLowerCase().includes(search.toLowerCase()) ||
-        p.method.toLowerCase().includes(search.toLowerCase())
-    );
-  }, [paymentRecords, search]);
+  const [from, setFrom] = useState("");
+  const [through, setThrough] = useState("");
+  const [method, setMethod] = useState("");
+  const filteredPayments = paymentRecords.filter(p =>
+    (!method || p.method === method) && (!from || p.day >= from) && (!through || (p.day && p.day <= through)) &&
+    [p.id, p.customer, p.method].some(field => field.toLowerCase().includes(search.trim().toLowerCase()))
+  );
 
   const exportPaymentsCSV = () => {
     if (filteredPayments.length === 0) return alert("No payments to export.");
@@ -182,7 +184,16 @@ export default function Payments() {
         </div>
       </div>
 
-      {/* Table */}
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400">
+        <select aria-label="Payment method" className="bg-slate-900 p-2 rounded" value={method} onChange={e => setMethod(e.target.value)}>
+          <option value="">All methods</option>
+          {[...new Set(paymentRecords.map(p => p.method))].sort().map(name => <option key={name}>{name}</option>)}
+        </select>
+        <label>From <input type="date" max={through} value={from} onChange={e => setFrom(e.target.value)} /></label>
+        <label>Through <input type="date" min={from} value={through} onChange={e => setThrough(e.target.value)} /></label>
+        <span>{filteredPayments.length} of {paymentRecords.length} payments</span>
+        <button className="text-indigo-300" onClick={() => {setSearch(""); setMethod(""); setFrom(""); setThrough("");}}>Reset filters</button>
+      </div>
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
         {loading ? (
           <div className="p-12 text-center text-slate-400">Loading payments...</div>
@@ -209,9 +220,9 @@ export default function Payments() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm">
-              {filteredPayments.map((payment) => (
+              <PagedRows rows={filteredPayments}>{(payment) => (
                 <tr
-                  key={payment.id}
+                  key={payment._id}
                   className="hover:bg-slate-800/30 transition"
                 >
                   <td className="p-4 font-mono font-medium text-indigo-400">
@@ -239,7 +250,7 @@ export default function Payments() {
                     </span>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useCallback, useMemo } from "react";
 import { ListTodo, Plus, Search, CheckCircle2, Clock, AlertCircle, Trash2, X, User, Calendar, Pencil, Loader2 } from "lucide-react";
@@ -287,7 +288,7 @@ export default function Tasks() {
               </tr>
             </thead>
             <tbody>
-              {filteredTasks.map((t) => (
+              <PagedRows rows={filteredTasks}>{(t) => (
                 <tr key={t._id} className="border-b border-slate-800 hover:bg-slate-800/30">
                   <td className="p-4">
                     <p className="font-semibold text-white">{t.title}</p>
@@ -356,7 +357,7 @@ export default function Tasks() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

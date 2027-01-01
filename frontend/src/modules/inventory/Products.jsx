@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -269,7 +270,7 @@ export default function Products() {
             </thead>
 
             <tbody>
-              {filteredProducts.map((product) => {
+              <PagedRows rows={filteredProducts}>{(product) => {
                 const qty = Number(product.quantity ?? product.stockQuantity ?? 0);
                 const threshold = Number(product.minStockThreshold ?? product.reorderLevel ?? 5);
                 const isOutOfStock = qty <= 0;
@@ -336,7 +337,7 @@ export default function Products() {
                     </td>
                   </tr>
                 );
-              })}
+              }}</PagedRows>
             </tbody>
           </table>
         )}

@@ -37,7 +37,7 @@ import { startTelegramScheduler } from "./services/telegramScheduler.service.js"
 // Connect to Master MongoDB is handled in startServer()
 
 export const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT || 5000);
 
 // ==========================================
 // CORS
@@ -183,8 +183,8 @@ const startServer = async () => {
     await connectDB();
 
     // 2. Start HTTP Listener
-    app.listen(PORT, async () => {
-      console.log(`🚀 Server running on http://localhost:${PORT}`);
+    const server = app.listen(PORT, process.env.HOST || undefined, async () => {
+      console.log(`🚀 Server running on http://localhost:${server.address().port}`);
 
       // 3. Initialize background services only after DB is live
       try {

@@ -6,27 +6,8 @@ export const isEmployeeUser = (req) =>
 export const getEmployeeIdentity = async (req) => {
   if (!isEmployeeUser(req)) return null;
 
-  let employee = await Employee.findOne({
-    tenantId: req.tenantId,
-    email: req.user.email,
-    ...(req.user.employeeId ? { employeeId: req.user.employeeId } : {}),
-  }).lean();
-
-  // If user has EMPLOYEE role but no standalone Employee record was found, provide synthesized fallback
-  if (!employee && req.user) {
-    employee = {
-      _id: req.user._id,
-      employeeId: req.user.employeeId || `EMP-${req.user._id.toString().slice(-4).toUpperCase()}`,
-      name: req.user.name || "Employee",
-      email: req.user.email || "",
-      role: req.user.jobTitle || "Staff",
-      department: req.user.department || "Operations",
-      phone: req.user.phone || "",
-      joinDate: new Date().toISOString().slice(0, 10),
-      salary: Number(req.user.salary || 0),
-      status: "ACTIVE",
-    };
-  }
+  const employee = req.employee;
+  if (!employee) throw new Error("Missing authenticated employee record.");
 
   const uniqueName = employee.name && await Employee.countDocuments({
     tenantId: req.tenantId, name: employee.name,

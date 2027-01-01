@@ -1,7 +1,6 @@
+import { API_BASE } from "@/config/apiBase";
 // frontend/src/api/billing.api.js
-const API_BASE =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000";
+
 
 const getHeaders = (token) => ({
   "Content-Type": "application/json",
@@ -37,11 +36,11 @@ export const createInvoice = async (data, token) => {
   return response.json();
 };
 
-export const recordInvoicePayment = async (id, amount, token) => {
+export const recordInvoicePayment = async (id, amount, token, paymentMethod) => {
   const response = await fetch(`${API_BASE}/api/invoices/${id}/payment`, {
     method: "POST",
     headers: getHeaders(token),
-    body: JSON.stringify({ amount }),
+    body: JSON.stringify({ amount, paymentMethod }),
   });
   if (!response.ok) {
     const errorData = await response.json();

@@ -1,5 +1,5 @@
 import express from "express";
-import nodemailer from "nodemailer";
+import { createTransporter } from "../utils/email.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
 import Payroll from "../models/payroll.model.js";
@@ -413,13 +413,7 @@ router.post("/:id/send", async (req, res) => {
     const employee = await Employee.findOne({ tenantId: req.tenantId, employeeId: record.employeeId });
     const pdfBuffer = await generatePayslipPdfBuffer(record, tenant, employee);
 
-    const transporter = nodemailer.createTransport({
-      service: process.env.SMTP_SERVICE || "gmail",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
+    const transporter = createTransporter()
 
 
     await transporter.sendMail({
@@ -499,13 +493,7 @@ router.post("/send-all", async (req, res) => {
     }
 
     const tenant = (await Tenant.findOne({ _id: req.tenantId })) || (await Tenant.findOne({ ownerId: req.user?._id }));
-    const transporter = nodemailer.createTransport({
-      service: process.env.SMTP_SERVICE || "gmail",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
+    const transporter = createTransporter()
 
 
     let sentCount = 0;

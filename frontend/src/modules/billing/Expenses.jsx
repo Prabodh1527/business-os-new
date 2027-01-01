@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useMemo, useCallback } from "react";
 import {
@@ -49,11 +50,11 @@ export default function Expenses() {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     title: "",
-    category: "General",
+    category: categoriesList[0],
     amount: "",
     date: new Date().toISOString().slice(0, 10),
     status: "Paid",
-    paymentMethod: "UPI",
+    paymentMethod: paymentMethodsList[0],
     notes: "",
   });
 
@@ -61,11 +62,11 @@ export default function Expenses() {
     setEditingExpense(null);
     setForm({
       title: "",
-      category: "General",
+      category: categoriesList[0],
       amount: "",
       date: new Date().toISOString().slice(0, 10),
       status: "Paid",
-      paymentMethod: "UPI",
+      paymentMethod: paymentMethodsList[0],
       notes: "",
     });
     setShowModal(true);
@@ -101,12 +102,12 @@ export default function Expenses() {
 
       if (mastersCatRes?.data?.data?.length > 0) {
         const names = mastersCatRes.data.data.map((m) => m.name);
-        setCategoriesList(Array.from(new Set([...names, ...DEFAULT_CATEGORIES])));
+        setCategoriesList(Array.from(new Set(names)));
       }
 
       if (mastersPayRes?.data?.data?.length > 0) {
         const methods = mastersPayRes.data.data.map((m) => m.name);
-        setPaymentMethodsList(Array.from(new Set([...methods, ...DEFAULT_METHODS])));
+        setPaymentMethodsList(Array.from(new Set(methods)));
       }
     } catch (err) {
       console.error("Failed to load expenses or masters:", err);
@@ -133,11 +134,11 @@ export default function Expenses() {
       setEditingExpense(null);
       setForm({
         title: "",
-        category: "General",
+        category: categoriesList[0],
         amount: "",
         date: new Date().toISOString().slice(0, 10),
         status: "Paid",
-        paymentMethod: "UPI",
+        paymentMethod: paymentMethodsList[0],
         notes: "",
       });
       await loadData();
@@ -159,6 +160,8 @@ export default function Expenses() {
     }
   };
 
+  const [from, setFrom] = useState("");
+  const [through, setThrough] = useState("");
   const filteredExpenses = useMemo(() => {
     return expenses.filter((exp) => {
       const matchesSearch =
@@ -167,14 +170,14 @@ export default function Expenses() {
         (exp.category || "").toLowerCase().includes(search.toLowerCase());
       const matchesCategory =
         categoryFilter === "ALL" || exp.category === categoryFilter;
-      return matchesSearch && matchesCategory;
+      return matchesSearch && matchesCategory && (!from || exp.date >= from) && (!through || exp.date <= through);
     });
-  }, [expenses, search, categoryFilter]);
+  }, [expenses, search, categoryFilter, from, through]);
 
   const handleExportCSV = () => {
-    if (expenses.length === 0) return;
+    if (!filteredExpenses.length) return alert("No matching expenses.");
     const headers = ["Expense ID", "Title", "Category", "Amount", "Date", "Status", "Payment Method"];
-    const rows = expenses.map((e) => [
+    const rows = filteredExpenses.map((e) => [
       e.expenseId || e._id,
       `"${e.title}"`,
       `"${e.category}"`,
@@ -288,7 +291,7 @@ export default function Expenses() {
           className="rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-300 outline-none focus:border-indigo-500"
         >
           <option value="ALL">All Categories</option>
-          {categoriesList.map((cat) => (
+          {[...new Set([...categoriesList, ...expenses.map(exp => exp.category).filter(Boolean)])].map((cat) => (
             <option key={cat} value={cat}>
               {cat}
             </option>
@@ -296,7 +299,8 @@ export default function Expenses() {
         </select>
       </div>
 
-      {/* Expenses Table */}
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400"><label>From <input type="date" max={through} value={from} onChange={e => setFrom(e.target.value)} /></label>
+        <label>Through <input type="date" min={from} value={through} onChange={e => setThrough(e.target.value)} /></label><span>{filteredExpenses.length} of {expenses.length} expenses</span><button className="text-indigo-300" onClick={() => {setFrom(""); setThrough(""); setSearch(""); setCategoryFilter("ALL");}}>Reset filters</button></div>
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
         {loading ? (
           <div className="flex h-64 items-center justify-center text-slate-400">
@@ -324,7 +328,7 @@ export default function Expenses() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredExpenses.map((exp) => (
+                <PagedRows rows={filteredExpenses}>{(exp) => (
                   <tr key={exp._id} className="transition hover:bg-slate-800/40">
                     <td className="px-6 py-4">
                       <div className="font-medium text-white">{exp.title}</div>
@@ -368,7 +372,7 @@ export default function Expenses() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>
@@ -419,7 +423,7 @@ export default function Expenses() {
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
                     className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-indigo-500"
                   >
-                    {categoriesList.map((cat) => (
+                    {[...new Set([...categoriesList, form.category])].map((cat) => (
                       <option key={cat} value={cat}>
                         {cat}
                       </option>
@@ -465,7 +469,7 @@ export default function Expenses() {
                     onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
                     className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-indigo-500"
                   >
-                    {paymentMethodsList.map((m) => (
+                    {[...new Set([...paymentMethodsList, form.paymentMethod])].map((m) => (
                       <option key={m} value={m}>
                         {m}
                       </option>

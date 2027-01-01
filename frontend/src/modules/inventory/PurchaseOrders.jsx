@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { fetchInventory } from "@/api/inventory.api";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useMemo, useCallback } from "react";
@@ -266,7 +267,7 @@ export default function PurchaseOrders() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredOrders.map((o) => (
+                <PagedRows rows={filteredOrders}>{(o) => (
                   <tr key={o._id} className="transition hover:bg-slate-800/40">
                     <td className="px-6 py-4 font-mono font-medium text-indigo-400">
                       {o.poNumber}
@@ -324,7 +325,7 @@ export default function PurchaseOrders() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

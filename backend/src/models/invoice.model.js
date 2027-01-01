@@ -51,7 +51,13 @@ const invoiceSchema = new mongoose.Schema(
     discountTotal: { type: Number, default: 0 },
     grandTotal: { type: Number, required: true, default: 0 },
 
-    amountPaid: { type: Number, default: 0 },
+    stockReleased: { type: Boolean, default: false },
+  payments: [{
+    amount: { type: Number, required: true, min: 0.01 },
+    method: { type: String, required: true, trim: true, maxlength: 120 },
+    paidAt: { type: Date, default: Date.now },
+  }],
+  amountPaid: { type: Number, default: 0 },
     balanceDue: { type: Number, default: 0 },
 
     currency: { type: String, default: "INR" },
@@ -73,6 +79,14 @@ const invoiceSchema = new mongoose.Schema(
   },
   { timestamps: true, optimisticConcurrency: true }
 );
+
+invoiceSchema.methods.receipts = function () {
+  const rows = [...this.payments];
+  const total = this.amountPaid || (this.status === "PAID" ? this.grandTotal : 0);
+  const legacy = Math.round((total - rows.reduce((sum, row) => sum + row.amount, 0)) * 100) / 100;
+  if (legacy > 0) rows.push({ amount: legacy, method: this.paymentMethod, paidAt: this.issueDate || this.createdAt });
+  return rows;
+};
 
 // Auto-calculate balanceDue and status before validation
 invoiceSchema.pre("validate", function (next) {

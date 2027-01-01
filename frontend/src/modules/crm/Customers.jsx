@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 // frontend/src/modules/crm/Customers.jsx
 import { useState, useMemo } from "react";
@@ -203,7 +204,7 @@ export default function Customers() {
               </tr>
             </thead>
             <tbody>
-              {filteredCustomers.map((customer) => (
+              <PagedRows rows={filteredCustomers}>{(customer) => (
                 <tr
                   key={customer._id}
                   className="border-b border-slate-800 hover:bg-slate-800/30 transition"
@@ -260,7 +261,7 @@ export default function Customers() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

@@ -1,3 +1,4 @@
+import { API_BASE } from "@/config/apiBase";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useCallback } from "react";
 import { MessageSquare, CheckCircle2, XCircle, Loader2, RefreshCw, ExternalLink, ShieldCheck, Info, Send, Share2, Sparkles, Smartphone, Check } from "lucide-react";
@@ -361,7 +362,7 @@ export default function WhatsAppIntegrationSection() {
               </p>
               <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl p-2 font-mono text-[11px] text-slate-300">
                 <span className="flex-1 truncate">
-                  {import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/whatsapp/webhook/{status.tenantId}
+                  {API_BASE}/api/whatsapp/webhook/{status.tenantId}
                 </span>
                 <span className="text-slate-500">Token: <strong className="text-emerald-400">{status.webhookVerifyToken || "Reconnect to generate a token"}</strong></span>
               </div>

@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
 import { useCallback, useMemo, useState } from "react";
@@ -656,7 +657,7 @@ export default function Payroll() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {filteredRecords.map((r) => {
+                    <PagedRows rows={filteredRecords}>{(r) => {
                       const isLocked = r.status === "Approved" || r.status === "Paid";
                       return (
                         <tr key={r._id} className="transition hover:bg-slate-800/40">
@@ -806,7 +807,7 @@ export default function Payroll() {
                           </td>
                         </tr>
                       );
-                    })}
+                    }}</PagedRows>
                   </tbody>
                 </table>
               </div>

@@ -77,6 +77,9 @@ test("Business OS isolated HTTP workflows", async t => {
     assert.equal((await request("appointments/services", token)).data[0].name, "Review");
     assert.equal((await request(route)).data.services[0].price, 280);
     await request(route, null, { service: "Review", customerName: "Robin", customerPhone: "1234567891", employee: "Taylor", date: "2035-02-05", time: "09:30 AM", amount: 1 }, 201);
+    const duplicate = { service: "Review", customerName: "Robin", customerPhone: "1234567891", employee: "Taylor", date: "2035-02-05" };
+    await request(route, null, { ...duplicate, time: "09:30 AM" }, 409);
+    await request(route, null, { ...duplicate, time: "02:15 AM" }, 400);
     const apt = (await request("appointments", staff.token)).data[0];
     assert.equal(apt.amount, 280);
     assert.equal(apt.duration, 45);
@@ -99,6 +102,9 @@ test("Business OS isolated HTTP workflows", async t => {
     const invoice = (await request("invoices", token, order, 201)).data;
     const route = "invoices/" + invoice._id;
     assert.equal(invoice.grandTotal, 21.5);
+    await request(route + "/status", token, {status:"CANCELLED"}, 200, "PATCH");
+    assert.equal((await product()).quantity, 5);
+    await request(route + "/status", token, {status:"PENDING"}, 200, "PATCH");
     assert.equal((await product()).status, "LOW_STOCK");
     await request(route, token, { items: [{ ...item, quantity: 3 }] }, 200, "PUT");
     assert.equal((await product()).stockQuantity, 2);
@@ -107,7 +113,11 @@ test("Business OS isolated HTTP workflows", async t => {
     await request(route + "/payment", token, { amount: 45 }, 400);
     await request(route + "/payment", token, { amount: 12.15 });
     assert.equal((await request(route, token)).data.balanceDue, 20.1);
-    await request(route + "/payment", token, { amount: 20.1 });
+    await request(route + "/payment", token, { amount: 20.1, paymentMethod: "Cash" });
+    const receipts = (await request(route, token)).data.payments;
+    assert.deepEqual(receipts.map(p => [p.method, p.amount]), [["Local transfer", 12.15], ["Cash", 20.1]]);
+    assert.equal((await report()).revenue.dailySales.at(-1).sales, 32.25);
+    await request(route + "/status", token, {status:"PENDING"}, 400, "PATCH");
     assert.equal((await request(route, token)).data.status, "PAID");
     assert.equal((await report()).revenue.totalRevenue, 32.25);
     assert.equal((await request("analytics", token)).data.summary.totalRevenue, 32.25);
@@ -159,7 +169,10 @@ test("Business OS isolated HTTP workflows", async t => {
       { headers: { Authorization: "Bearer " + staff.token } });
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
   });
-  // EXTRA
+  if (process.env.BROWSER_TESTS === "1") {
+    const { checkBrowser } = await import("./browser.mjs");
+    await checkBrowser({t,server,request,token,a,employee,password});
+  }
   await t.test("deactivation revokes existing access", async () => {
     await request("employees/" + employee.data._id, token, { status: "INACTIVE" }, 200, "PATCH");
     await request("employees/me", staff.token, null, 401);

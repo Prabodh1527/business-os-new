@@ -21,8 +21,9 @@ export default function Pagination({
         <span className="font-mono-num">{totalItems}</span>
       </p>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center flex-wrap gap-1">
         <button
+          type="button" aria-label="Previous page"
           onClick={() => onPageChange(page - 1)}
           disabled={page === 1}
           className="w-8 h-8 flex items-center justify-center rounded-md border border-surface-border
@@ -36,7 +37,7 @@ export default function Pagination({
             <span key={`ellipsis-${i}`} className="px-1 text-ink-muted text-sm">…</span>
           ) : (
             <button
-              key={p}
+              key={p} type="button" aria-current={p === page ? "page" : undefined}
               onClick={() => onPageChange(p)}
               className={`w-8 h-8 rounded-md text-sm font-mono-num
                 ${p === page
@@ -50,6 +51,7 @@ export default function Pagination({
         )}
 
         <button
+          type="button" aria-label="Next page"
           onClick={() => onPageChange(page + 1)}
           disabled={page === totalPages}
           className="w-8 h-8 flex items-center justify-center rounded-md border border-surface-border

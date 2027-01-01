@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
 import { useState, useMemo, useCallback } from "react";
@@ -450,7 +451,7 @@ export default function Employees() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm">
-              {filteredEmployees.map((employee) => (
+              <PagedRows rows={filteredEmployees}>{(employee) => (
                 <tr
                   key={employee._id}
                   className="hover:bg-slate-800/30 transition"
@@ -521,7 +522,7 @@ export default function Employees() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

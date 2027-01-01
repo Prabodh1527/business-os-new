@@ -1,3 +1,4 @@
+import Employee from "../models/employee.model.js";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Tenant from "../models/Tenant.js";
@@ -43,6 +44,11 @@ export const protect = async (req, res, next) => {
     req.user = user;
     req.companyId = req.tenantId = String(user.tenantId);
     if (user.role === "EMPLOYEE") {
+      req.employee = await Employee.findOne({
+        tenantId: req.tenantId, email: user.email, status: { $in: ["ACTIVE", "ON_LEAVE"] },
+        ...(user.employeeId ? { employeeId: user.employeeId } : {}),
+      }).lean();
+      if (!req.employee) return reject();
       const module = req.baseUrl.split("/").pop().toLowerCase();
       req.disabled = tenant.staffAccess?.find(row => row.title === user.jobTitle)?.disabled || [];
       const permission = { appointments: "schedule", payroll: "payslips", masters: "leaves" }[module] || module;

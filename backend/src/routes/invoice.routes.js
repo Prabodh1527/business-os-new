@@ -1,6 +1,6 @@
 import express from "express";
 import { saveWithStock, validateLines } from "../services/invoiceStock.js";
-import nodemailer from "nodemailer";
+import { createTransporter } from "../utils/email.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
 import Invoice from "../models/invoice.model.js";
@@ -18,17 +18,6 @@ router.use(protect, attachTenantDB);
 // ==========================================
 // EMAIL HELPERS
 // ==========================================
-const createTransporter = () => {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-};
-
 const sendPaymentReceiptEmail = async (invoice, paymentAmount) => {
   if (!invoice.customer?.email || !process.env.SMTP_USER || !process.env.SMTP_PASS) return;
 
@@ -243,6 +232,7 @@ const recordPayment = async (req, res, targetId, amount) => {
       cents > Math.round(invoice.balanceDue * 100) || ["CANCELLED", "REFUNDED"].includes(invoice.status)) {
     return res.status(400).json({ success: false, message: "Enter an amount up to the outstanding balance with at most two decimal places." });
   }
+  invoice.payments.push({ amount: cents / 100, method: req.body.paymentMethod || invoice.paymentMethod || "Other" });
   invoice.amountPaid = (Math.round(invoice.amountPaid * 100) + cents) / 100;
   await invoice.save();
   await sendPaymentReceiptEmail(invoice, paymentAmount);
@@ -297,6 +287,11 @@ router.patch("/:id/status", async (req, res) => {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }
 
+    if (!["PENDING", "PAID", "CANCELLED"].includes(status) || (invoice.amountPaid > 0 && status !== "PAID")) {
+      return res.status(400).json({ success: false, message: "Recorded payments cannot be reversed by changing the invoice status." });
+    }
+    const previous = invoice.stockReleased ? [] : invoice.items.toObject();
+    let difference = 0;
     const previousStatus = invoice.status;
     invoice.status = status;
 
@@ -306,16 +301,18 @@ router.patch("/:id/status", async (req, res) => {
       invoice.amountPaid = invoice.grandTotal;
 
       if (previousStatus !== "PAID" && paymentDifference > 0) {
-        await sendPaymentReceiptEmail(invoice, paymentDifference);
+        difference = Math.round(paymentDifference * 100) / 100;
+        invoice.payments.push({ amount: difference, method: invoice.paymentMethod || "Other" });
       }
     } else if (status === "PENDING") {
       invoice.balanceDue = invoice.grandTotal;
       invoice.amountPaid = 0;
     }
 
-    await invoice.save();
+    await saveWithStock(invoice, previous);
 
-    if (status === "PAID") {
+    if (difference > 0) {
+      await sendPaymentReceiptEmail(invoice, difference);
       notifyInvoiceEvent({
         tenantId: req.tenantId,
         invoice,
@@ -371,7 +368,7 @@ const handleUpdateInvoice = async (req, res) => {
     if (terms !== undefined) invoice.terms = terms;
     if (currency) invoice.currency = currency;
 
-    const previous = invoice.items.toObject();
+    const previous = invoice.stockReleased ? [] : invoice.items.toObject();
     if (items !== undefined) {
       validateLines(items, discountTotal);
       let subtotal = 0;
@@ -407,6 +404,9 @@ const handleUpdateInvoice = async (req, res) => {
       invoice.status = status;
     }
 
+    if (invoice.amountPaid > 0 && ["CANCELLED", "REFUNDED"].includes(invoice.status)) {
+      return res.status(400).json({ success: false, message: "This invoice has payments." });
+    }
     await saveWithStock(invoice, previous);
 
     recordAuditLog({
@@ -548,7 +548,7 @@ router.delete("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }
 
-    await saveWithStock(deletedInvoice, deletedInvoice.items, true);
+    await saveWithStock(deletedInvoice, deletedInvoice.stockReleased ? [] : deletedInvoice.items, true);
     recordAuditLog({
       tenantId: req.tenantId,
       user: req.user,

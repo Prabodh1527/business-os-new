@@ -19,7 +19,7 @@ router.get("/corrections", async (req, res) => {
       const identity = await getEmployeeIdentity(req);
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.email ? [{ employeeEmail: identity.email }] : []),
+        ...(identity.email ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }] : []),
 
       ];
     }

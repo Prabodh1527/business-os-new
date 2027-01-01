@@ -1,3 +1,4 @@
+import PagedRows from "@/components/common/PagedRows";
 import { useAppointmentStatuses } from "@/hooks/useMasterOptions";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -18,6 +19,8 @@ export default function Appointments() {
   const editId = params.get("edit");
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [from, setFrom] = useState("");
+  const [through, setThrough] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [copiedLink, setCopiedLink] = useState(false);
@@ -343,7 +346,8 @@ export default function Appointments() {
         item.employee?.toLowerCase().includes(search.trim().toLowerCase()) ||
         item.appointmentId?.toLowerCase().includes(search.trim().toLowerCase());
 
-      if (!matchesSearch) return false;
+      const day = item.date?.slice(0, 10);
+      if (!matchesSearch || (from && !(day >= from)) || (through && !(day <= through))) return false;
 
       if (statusFilter === "TODAY") return item.date && item.date.startsWith(todayStr);
       if (statusFilter === "UPCOMING") return item.date >= todayStr && ["SCHEDULED", "CONFIRMED"].includes(item.status);
@@ -480,9 +484,12 @@ export default function Appointments() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3 text-sm text-slate-400">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400">
+        <label>From <input type="date" className="bg-transparent border rounded px-2 py-1" value={from} max={through} onChange={e => setFrom(e.target.value)} /></label>
+          <label>Through <input type="date" className="bg-transparent border rounded px-2 py-1" value={through} min={from} onChange={e => setThrough(e.target.value)} /></label>
+          {from && through && from > through && <span role="alert">Choose an end date on or after the start date.</span>}
         {filteredAppointments.length} of {appointments.length} appointments
-        {(search || statusFilter !== "ALL") && <button type="button" className="text-indigo-300" onClick={() => { setSearch(""); setStatusFilter("ALL"); }}>Reset filters</button>}
+        {(search || from || through || statusFilter !== "ALL") && <button type="button" className="text-indigo-300" onClick={() => { setFrom(""); setThrough(""); setSearch(""); setStatusFilter("ALL"); }}>Reset filters</button>}
       </div>
       {/* Appointments Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
@@ -521,7 +528,7 @@ export default function Appointments() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm">
-              {filteredAppointments.map((item) => (
+              <PagedRows rows={filteredAppointments}>{(item) => (
                 <tr
                   key={item._id}
                   className="hover:bg-slate-800/30 transition"
@@ -607,7 +614,7 @@ export default function Appointments() {
                     </button>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { bookingServices } from "../services/bookingServices.js";
 import express from "express";
 import Tenant from "../models/Tenant.js";
@@ -9,6 +10,26 @@ import { sendAppointmentEmail } from "../utils/email.js";
 import { notifyAppointmentEvent } from "../services/telegramNotifier.service.js";
 
 const router = express.Router();
+const timeSlots = [
+  "09:30 AM",
+  "10:30 AM",
+  "11:30 AM",
+  "12:30 PM",
+  "02:00 PM",
+  "03:00 PM",
+  "04:00 PM",
+  "05:00 PM",
+  "06:00 PM",
+];
+
+function minutes(value) {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(value);
+  if (!match) return NaN;
+  const [, hour, minute, period] = match;
+  const h = period ? Number(hour) % 12 + (period.toUpperCase() === "PM" ? 12 : 0) : Number(hour);
+  return h * 60 + Number(minute);
+}
+
 
 // Helper to find tenant by ID or name slug
 async function findTenantBySlugOrId(identifier) {
@@ -52,17 +73,7 @@ router.get("/:slug", async (req, res) => {
 
     const services = await bookingServices(tenant);
 
-    const timeSlots = [
-      "09:30 AM",
-      "10:30 AM",
-      "11:30 AM",
-      "12:30 PM",
-      "02:00 PM",
-      "03:00 PM",
-      "04:00 PM",
-      "05:00 PM",
-      "06:00 PM",
-    ];
+
 
     return res.status(200).json({
       success: true,
@@ -121,17 +132,21 @@ router.post("/:slug", async (req, res) => {
     }
 
     const selected = (await bookingServices(tenant)).find(item => item.name === service);
-    if (!selected || ![customerName, customerPhone, customerEmail, employee, date, time].every(v => typeof v === "string") ||
+    if (!selected || !timeSlots.includes(time) || typeof notes !== "string" || ![customerName, customerPhone, customerEmail, employee, date, time].every(v => typeof v === "string") ||
         !customerName.trim() || !customerPhone.trim() || (customerEmail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(customerEmail)) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
         new Date(date).toISOString().slice(0, 10) !== date || date < new Date().toISOString().slice(0, 10)) {
       return res.status(400).json({ success: false, message: "Check your contact details, service and appointment date." });
     }
     if (!["Unassigned", "Any Available Specialist"].includes(employee)) {
-      if (!await Employee.exists({ tenantId, name: employee, status: "ACTIVE" })) {
+      if (await Employee.countDocuments({ tenantId, name: employee, status: "ACTIVE" }) !== 1) {
         return res.status(400).json({ success: false, message: "Please choose an available specialist." });
       }
-      if (await Appointment.exists({ tenantId, employee, date, time, status: { $ne: "CANCELLED" } })) {
+      const booked = await Appointment.find({ tenantId, employee, date, status: { $ne: "CANCELLED" } })
+        .select("time duration").lean();
+      const start = minutes(time);
+      if (booked.some(slot => minutes(slot.time) < start + Number(selected.duration || 30) &&
+          start < minutes(slot.time) + Number(slot.duration || 30))) {
         return res.status(409).json({ success: false, message: "That time has been booked. Please choose another slot." });
       }
     }
@@ -153,7 +168,7 @@ router.post("/:slug", async (req, res) => {
     }
 
     // 2. Generate Reference ID
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const randomSuffix = randomUUID().slice(0, 12).toUpperCase();
     const appointmentId = `APT-PUB-${randomSuffix}`;
 
     // 3. Create Appointment

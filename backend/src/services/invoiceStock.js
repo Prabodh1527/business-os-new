@@ -48,7 +48,8 @@ export async function saveWithStock(document, previous, remove = false) {
       throw invalid("The total must cover payments already received.");
     }
     await document.validate();
-    if (!incoming || document.status === "Received") collect(document.items, incoming ? 1 : -1);
+    if (!incoming) document.stockReleased = ["CANCELLED", "REFUNDED"].includes(document.status);
+    if (incoming ? document.status === "Received" : !document.stockReleased) collect(document.items, incoming ? 1 : -1);
   }
   const applied = [];
   try {

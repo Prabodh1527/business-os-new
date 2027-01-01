@@ -855,7 +855,15 @@ router.delete(
       // DELETE TENANT DATABASE
       // ------------------------------------------
 
+      if (String(tenant.ownerId) !== String(user._id)) {
+        return res.status(403).json({ success: false, message: "Workspace owner required." });
+      }
       if (tenant.dbName) {
+        if (!/^tenant_(?:[a-z0-9_]+_)?\d{13}$/i.test(tenant.dbName) ||
+            tenant.dbName.toLowerCase() === mongoose.connection.name.toLowerCase() ||
+            await Tenant.exists({ _id: { $ne: tenant._id }, dbName: tenant.dbName })) {
+          return res.status(409).json({ success: false, message: "Database ownership needs manual review. No data deleted." });
+        }
         try {
           const tenantDb =
             mongoose.connection.useDb(

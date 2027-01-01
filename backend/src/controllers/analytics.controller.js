@@ -55,11 +55,12 @@ export const getDashboardAnalytics = async (req, res) => {
         pendingInvoicesAmount += Math.max(0, balance);
       }
 
-      // Monthly aggregation
-      const invDate = inv.createdAt ? new Date(inv.createdAt) : new Date();
-      const monthName = months[invDate.getMonth()];
-      if (invDate.getFullYear() === new Date().getFullYear() && monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
-        monthlyRevenueMap[monthName] += paid > 0 ? paid : grandTotal;
+      if (!["PAID", "PARTIAL"].includes(inv.status)) return;
+      for (const receipt of inv.receipts()) {
+        const date = new Date(receipt.paidAt);
+        if (date.getUTCFullYear() === new Date().getUTCFullYear()) {
+          monthlyRevenueMap[months[date.getUTCMonth()]] += receipt.amount;
+        }
       }
     });
 

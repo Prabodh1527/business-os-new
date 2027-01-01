@@ -1,6 +1,5 @@
-﻿const API_BASE =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000";
+import { API_BASE } from "@/config/apiBase";
+
 
 const getHeaders = (token) => ({
   "Content-Type": "application/json",
