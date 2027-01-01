@@ -38,12 +38,12 @@ router.post("/webhook/:tenantId", async (req, res) => {
 
     // Process update asynchronously
     handleTelegramUpdate(botToken, tenantId, req.body).catch((err) =>
-      console.error("Webhook processing error:", err)
+      console.error("Webhook processing error.")
     );
 
     return res.status(200).json({ ok: true });
   } catch (error) {
-    return res.status(200).json({ ok: false, error: error.message });
+    return res.status(200).json({ ok: false, error: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -102,7 +102,7 @@ router.get("/status", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -136,7 +136,7 @@ router.post("/test", async (req, res) => {
       bot: verification.bot,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -214,7 +214,7 @@ router.post("/connect", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -255,7 +255,7 @@ router.post("/disconnect", async (req, res) => {
       data: { connected: false },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -285,7 +285,7 @@ router.get("/preferences", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -347,7 +347,7 @@ router.put("/preferences", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -365,7 +365,7 @@ router.post("/link-token", async (req, res) => {
       message: `Linking code generated: ${result.code}. Valid for 15 minutes.`,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -391,7 +391,7 @@ router.get("/account", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -409,7 +409,7 @@ router.post("/unlink", async (req, res) => {
       data: { linked: false },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -429,7 +429,7 @@ router.get("/logs", async (req, res) => {
       data: logs,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -446,7 +446,7 @@ router.post("/send-summary-now", async (req, res) => {
       message: "Daily Executive Summary dispatched to authorized administrator(s)!",
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 

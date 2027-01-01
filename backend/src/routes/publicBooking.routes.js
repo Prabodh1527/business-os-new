@@ -83,7 +83,7 @@ router.get("/:slug", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Public booking fetch error:", error);
+    console.error("Public booking fetch error.");
     return res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -193,7 +193,7 @@ router.post("/:slug", async (req, res) => {
       tenantId,
       appointment,
       eventType: "CONFIRMED",
-    }).catch((err) => console.warn("Telegram/WhatsApp dispatch warning:", err.message));
+    }).catch((err) => console.warn("Telegram/WhatsApp dispatch warning."));
 
     return res.status(201).json({
       success: true,
@@ -208,7 +208,7 @@ router.post("/:slug", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Public booking submit error:", error);
+    console.error("Public booking submit error.");
     return res.status(500).json({ success: false, message: error.message });
   }
 });

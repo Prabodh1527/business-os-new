@@ -227,7 +227,7 @@ export const sendCelebrationEmail = async ({
             Warmest regards and best wishes,
           </p>
           <p style="color: #ffffff; font-size: 15px; font-weight: 700; margin: 0;">
-            Team ${companyName}
+            Team ${escapeHtml(companyName)}
           </p>
         </div>
         <div style="background: #0f172a; border-top: 1px solid #1f2937; padding: 14px; text-align: center;">

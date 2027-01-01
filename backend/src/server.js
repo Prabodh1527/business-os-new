@@ -152,7 +152,7 @@ app.use((req, res) => {
 // GLOBAL ERROR HANDLER
 // ==========================================
 app.use((err, req, res, next) => {
-  console.error("❌ Global Server Error:", err.stack);
+  console.error("Request failed with status", err.status || 500);
   res.status(err.status || 500).json({
     success: false,
     message: err.status === 413 ? "The upload exceeds the size limit." : "Request could not be processed.",
@@ -179,7 +179,7 @@ const startServer = async () => {
       try {
         await initializeConnectedTelegramBots();
       } catch (err) {
-        console.warn("⚠️ Failed to start Telegram bots on launch:", err.message);
+        console.warn("⚠️ Failed to start Telegram bots on launch.");
       }
 
       startTelegramScheduler();

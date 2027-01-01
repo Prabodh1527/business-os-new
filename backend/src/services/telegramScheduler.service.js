@@ -76,7 +76,7 @@ export async function runTelegramScheduledChecks() {
       }
     }
   } catch (error) {
-    console.warn("⚠️ Telegram scheduled check error:", error.message);
+    console.warn("⚠️ Telegram scheduled check error.");
   }
 }
 

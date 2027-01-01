@@ -76,7 +76,7 @@ export async function verifyTelegramBotToken(token) {
   } catch (err) {
     return {
       valid: false,
-      error: err.message || "Failed to reach Telegram API server.",
+      error: "Failed to reach Telegram API server.",
     };
   }
 }
@@ -1688,7 +1688,7 @@ export async function handleTelegramUpdate(botToken, tenantId, update) {
       );
     }
   } catch (error) {
-    console.error("❌ Error handling Telegram update:", error);
+    console.error("❌ Error handling Telegram update.");
   }
 }
 
@@ -1713,7 +1713,7 @@ async function pollTelegramUpdates(botToken, tenantId) {
       for (const update of data.result) {
         botState.offset = update.update_id + 1;
         handleTelegramUpdate(botToken, tenantId, update).catch((e) =>
-          console.error("Update process error:", e)
+          console.error("Update process error.")
         );
       }
     }
@@ -1744,7 +1744,7 @@ export function startTelegramBotPolling(botToken, tenantId) {
       console.log(`🤖 Telegram Bot polling started for tenant: ${tenantId}`);
     })
     .catch((e) => {
-      console.warn("⚠️ Failed to delete webhook before polling:", e.message);
+      console.warn("⚠️ Failed to delete webhook before polling.");
       pollTelegramUpdates(botToken, tenantId);
     });
 }
@@ -1787,6 +1787,6 @@ export async function initializeConnectedTelegramBots() {
       }
     }
   } catch (error) {
-    console.warn("⚠️ Error initializing Telegram bots on startup:", error.message);
+    console.warn("⚠️ Error initializing Telegram bots on startup.");
   }
 }

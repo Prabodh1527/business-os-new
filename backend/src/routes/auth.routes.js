@@ -24,14 +24,14 @@ setInterval(() => {
 }, 60000).unref();
 router.use((req, res, next) => {
   const { password, newPassword, email } = req.body || {};
-  const chosen = req.path === "/register" ? password : newPassword;
+  const path = req.path.toLowerCase().replace(/\/$/, "");
+  const chosen = path === "/register" ? password : newPassword;
   if (chosen !== undefined && (typeof chosen !== "string" || chosen.length < 8 || Buffer.byteLength(chosen) > 72)) {
     return res.status(400).json({ success: false, message: "Use at least 8 characters and at most 72 bytes for your password." });
   }
   if (email !== undefined && (typeof email !== "string" || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim()))) {
     return res.status(400).json({ success: false, message: "Enter a valid email address." });
   }
-  const path = req.path.toLowerCase().replace(/\/$/, "");
   if (limits[path] && email) {
     const key = path + ":" + email.trim().toLowerCase();
     let bucket = attempts.get(key);
@@ -224,16 +224,11 @@ router.post("/register", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      "Registration Error:",
-      error
-    );
+    console.error("Registration Error.");
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Server error during registration.",
+      message: "Server error during registration.",
     });
   }
 });
@@ -447,16 +442,11 @@ router.post("/login", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      "Login Error:",
-      error
-    );
+    console.error("Login Error.");
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Server error during login.",
+      message: "Server error during login.",
     });
   }
 });
@@ -595,16 +585,11 @@ router.post(
           "Password reset successful! You can now log in with your new password.",
       });
     } catch (error) {
-      console.error(
-        "Reset Password Error:",
-        error
-      );
+      console.error("Reset Password Error.");
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Server error while resetting password.",
+        message: "Server error while resetting password.",
       });
     }
   }
@@ -690,16 +675,11 @@ router.put(
           "Password updated successfully!",
       });
     } catch (error) {
-      console.error(
-        "Update Password Error:",
-        error
-      );
+      console.error("Update Password Error.");
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Server error while updating password.",
+        message: "Server error while updating password.",
       });
     }
   }
@@ -851,14 +831,9 @@ router.delete(
 
           await tenantDb.dropDatabase();
 
-          console.log(
-            `✅ Tenant database deleted: ${tenant.dbName}`
-          );
+
         } catch (dbError) {
-          console.error(
-            "Tenant database deletion error:",
-            dbError
-          );
+          console.error("Tenant database deletion error.");
 
           return res.status(500).json({
             success: false,
@@ -876,10 +851,6 @@ router.delete(
         tenantId: tenant._id,
       });
 
-      console.log(
-        `✅ Users deleted for tenant: ${tenant._id}`
-      );
-
       // ------------------------------------------
       // DELETE TENANT RECORD
       // ------------------------------------------
@@ -887,10 +858,6 @@ router.delete(
       await Tenant.deleteOne({
         _id: tenant._id,
       });
-
-      console.log(
-        `✅ Tenant record deleted: ${tenant._id}`
-      );
 
       // ------------------------------------------
       // RESPONSE
@@ -903,16 +870,11 @@ router.delete(
       });
 
     } catch (error) {
-      console.error(
-        "Delete Account Error:",
-        error
-      );
+      console.error("Delete Account Error.");
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Unable to delete account and workspace.",
+        message: "Unable to delete account and workspace.",
       });
     }
   }

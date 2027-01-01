@@ -251,6 +251,6 @@ export async function handleIncomingWhatsAppMessage(tenantId, payload) {
       });
     }
   } catch (err) {
-    console.warn("⚠️ WhatsApp incoming webhook error:", err.message);
+    console.warn("⚠️ WhatsApp incoming webhook error.");
   }
 }

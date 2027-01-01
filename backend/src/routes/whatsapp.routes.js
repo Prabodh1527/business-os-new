@@ -65,7 +65,7 @@ router.post("/webhook/:tenantId", async (req, res) => {
     if (!tenant?.whatsappConfig?.connected || !phoneId || !changes?.length ||
         changes.some(change => change.value?.metadata?.phone_number_id !== phoneId)) return res.sendStatus(403);
     handleIncomingWhatsAppMessage(tenantId, req.body).catch((err) =>
-      console.error("WhatsApp webhook error:", err)
+      console.error("WhatsApp webhook error.")
     );
     return res.status(200).json({ ok: true });
   } catch (err) {
@@ -129,7 +129,7 @@ router.get("/status", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -167,7 +167,7 @@ router.post("/test", async (req, res) => {
       account: verification.data,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -243,7 +243,7 @@ router.post("/connect", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -275,7 +275,7 @@ router.post("/disconnect", async (req, res) => {
       data: { connected: false },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -304,7 +304,7 @@ router.put("/preferences", async (req, res) => {
       data: tenant.whatsappConfig.notificationPreferences,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -357,7 +357,7 @@ router.post("/send-test", async (req, res) => {
       type: result.type,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -393,7 +393,7 @@ router.get("/share-link", async (req, res) => {
     const link = generateWhatsAppDeepLink({ phone: targetPhone, message });
     return res.status(200).json({ success: true, url: link, text: message });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 

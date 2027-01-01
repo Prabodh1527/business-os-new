@@ -37,7 +37,7 @@ export const getMyTenant = async (req, res) => {
       data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType, disabled: req.disabled } : profile(tenant),
     });
   } catch (error) {
-    console.error("Get Tenant Error:", error);
+    console.error("Get Tenant Error.");
 
     return res.status(500).json({
       success: false,
@@ -138,7 +138,7 @@ export const updateMyTenant = async (req, res) => {
       data: profile(tenant),
     });
   } catch (error) {
-    console.error("Update Tenant Error:", error);
+    console.error("Update Tenant Error.");
 
     return res.status(500).json({
       success: false,

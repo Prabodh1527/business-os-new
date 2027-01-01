@@ -38,8 +38,8 @@ router.get("/me", async (req, res) => {
 
     return res.status(200).json({ success: true, employee: identity.employee, data: identity.employee });
   } catch (error) {
-    console.error("❌ Fetch Employee Profile Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("❌ Fetch Employee Profile Error.");
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -97,8 +97,8 @@ router.patch("/me", async (req, res) => {
 
     return res.status(200).json({ success: true, employee: updated, data: updated });
   } catch (error) {
-    console.error("❌ Update Employee Profile Error:", error);
-    return res.status(400).json({ success: false, message: error.message });
+    console.error("❌ Update Employee Profile Error.");
+    return res.status(400).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -143,8 +143,8 @@ router.get("/archived", async (req, res) => {
       data: formatted,
     });
   } catch (error) {
-    console.error("❌ Fetch Archived Employees Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("❌ Fetch Archived Employees Error.");
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -166,7 +166,7 @@ router.get("/archived/:id", async (req, res) => {
       data: archive,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -238,7 +238,7 @@ router.post("/archived/:id/restore", async (req, res) => {
       data: restoredEmployee,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -263,7 +263,7 @@ router.delete("/archived/:id", async (req, res) => {
       message: `Archived record for ${purged.name} has been permanently purged from history.`,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -307,11 +307,11 @@ router.get("/", async (req, res) => {
       data: employees,
     });
   } catch (error) {
-    console.error("❌ Fetch Employees Error:", error);
+    console.error("❌ Fetch Employees Error.");
 
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Could not process the employee record. Check the details and try again.",
     });
   }
 });
@@ -342,7 +342,7 @@ router.get("/:id", async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Could not process the employee record. Check the details and try again.",
     });
   }
 });
@@ -438,7 +438,7 @@ router.post("/", async (req, res) => {
       });
     } catch (userError) {
       await Employee.deleteOne({ _id: newEmployee._id });
-      console.error("❌ Employee Portal User Creation Error:", userError);
+      console.error("❌ Employee Portal User Creation Error.");
       return res.status(500).json({
         success: false,
         message: "Employee was not created because the portal login account could not be created.",
@@ -485,8 +485,8 @@ router.post("/", async (req, res) => {
       data: newEmployee,
     });
   } catch (error) {
-    console.error("❌ Add Employee Error:", error);
-    return res.status(500).json({ success: false, message: error.message || "Failed to create employee." });
+    console.error("❌ Add Employee Error.");
+    return res.status(500).json({ success: false, message: "Failed to create employee." });
   }
 });
 
@@ -608,8 +608,8 @@ router.delete("/:id", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("❌ Cascade Delete Employee Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("❌ Cascade Delete Employee Error.");
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -676,11 +676,11 @@ const handleUpdateEmployee = async (req, res) => {
       data: updated,
     });
   } catch (error) {
-    console.error("❌ Update Employee Error:", error);
+    console.error("❌ Update Employee Error.");
 
     return res.status(400).json({
       success: false,
-      message: error.message,
+      message: "Could not process the employee record. Check the details and try again.",
     });
   }
 };
