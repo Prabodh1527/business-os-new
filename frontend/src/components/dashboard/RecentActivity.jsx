@@ -1,5 +1,5 @@
 // frontend/src/components/dashboard/RecentActivity.jsx
-import { Clock3, Receipt, Calendar, Package, AlertTriangle } from "lucide-react";
+import { Clock3, Receipt, Calendar, Package } from "lucide-react";
 
 export default function RecentActivity({ activities = [] }) {
   const getIcon = (type) => {

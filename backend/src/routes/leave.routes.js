@@ -56,6 +56,10 @@ router.put("/policy", async (req, res) => {
 // GET /api/leaves/balance/:employeeId
 router.get("/balance/:employeeId", async (req, res) => {
   try {
+    const identity = await getEmployeeIdentity(req);
+    if (identity && identity.employeeId !== req.params.employeeId) {
+      return res.status(403).json({ success: false, message: "You can only view your own leave balance." });
+    }
     const year = new Date().getFullYear();
     const yearStart = `${year}-01-01`;
     const yearEnd   = `${year}-12-31`;
@@ -69,7 +73,7 @@ router.get("/balance/:employeeId", async (req, res) => {
       from: { $gte: yearStart, $lte: yearEnd },
     });
 
-    const used = {};
+    const used = Object.create(null);
     leaves.forEach(l => {
       used[l.type] = (used[l.type] || 0) + Number(l.days || 0);
     });
@@ -97,8 +101,8 @@ router.get("/", async (req, res) => {
       const identity = await getEmployeeIdentity(req);
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.email     ? [{ employeeEmail: identity.email }]   : []),
-        ...(identity.name      ? [{ employee: identity.name }]         : []),
+        ...(identity.email     ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }]   : []),
+
       ];
     } else if (req.query.employeeId) {
       filter.employeeId = req.query.employeeId;
@@ -148,11 +152,18 @@ router.post("/", async (req, res) => {
       });
     }
 
+    const validDate = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+    if (!validDate(from) || !validDate(to) || from > to || (isHalfDay && from !== to) ||
+        Date.parse(to) - Date.parse(from) > 365 * 86400000 || !reason.trim()) {
+      return res.status(400).json({ success: false, message: "Check the leave dates and enter a reason. Apply for up to one year at a time." });
+    }
+
     // Check overlapping leaves
     const overlap = await Leave.findOne({
       tenantId: req.tenantId,
       status: { $in: ["Pending", "Approved"] },
-      $or: [{ employeeId: resolvedEmpId }, { employee: empName }],
+      employeeId: resolvedEmpId,
       $and: [{ from: { $lte: to } }, { to: { $gte: from } }],
     });
 
@@ -168,7 +179,7 @@ router.post("/", async (req, res) => {
     const targetTypeConfig = policy?.leaveTypes?.find(t => t.type === type);
     const isPaid = targetTypeConfig ? targetTypeConfig.isPaid : (type !== "Unpaid Leave" && type !== "Emergency Leave");
 
-    const calculatedDays = isHalfDay ? 0.5 : (Number(days) || Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1));
+    const calculatedDays = isHalfDay ? 0.5 : (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
 
     const newLeave = await Leave.create({
       tenantId: req.tenantId,
@@ -183,6 +194,7 @@ router.post("/", async (req, res) => {
       reason,
       status: "Pending",
       isPaid,
+      isHalfDay: Boolean(isHalfDay),
     });
 
     // Trigger Telegram notification to Admin
@@ -244,7 +256,7 @@ router.patch("/:id", async (req, res) => {
             ...(updated.employeeId ? { employeeId: updated.employeeId } : { employeeName: updated.employee }),
           },
           {
-            $set: {
+            $setOnInsert: {
               employeeId: updated.employeeId,
               employeeName: updated.employee,
               role: updated.role,
@@ -252,13 +264,13 @@ router.patch("/:id", async (req, res) => {
               checkIn: "-",
               checkOut: "-",
               hours: 0,
-              status: "On Leave",
+              status: updated.isHalfDay ? "Half Day" : "On Leave",
               notes: `Approved leave: ${updated.type} (${updated.reason})`,
             },
           },
           { upsert: true }
         );
-        curDate.setDate(curDate.getDate() + 1);
+        curDate.setUTCDate(curDate.getUTCDate() + 1);
       }
     }
 
@@ -304,8 +316,8 @@ router.delete("/:id", async (req, res) => {
             status: "Pending",
             $or: [
               ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-              ...(identity.email ? [{ employeeEmail: identity.email }] : []),
-              ...(identity.name ? [{ employee: identity.name }] : []),
+              ...(identity.email ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }] : []),
+
             ],
           }
         : {}),

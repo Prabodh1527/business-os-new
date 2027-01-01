@@ -1,5 +1,5 @@
 // frontend/src/components/dashboard/InventoryAlerts.jsx
-import { AlertTriangle, Package, PackageCheck, ArrowRight, ShieldAlert } from "lucide-react";
+import { Package, PackageCheck, ArrowRight, ShieldAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function InventoryAlerts({ items = [] }) {

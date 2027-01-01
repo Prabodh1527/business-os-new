@@ -1,16 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
+import { notify } from "@/utils/notice";
+import StockOptions from "@/components/common/StockOptions";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
-import {
-  Package,
-  Plus,
-  Search,
-  Download,
-  Trash2,
-  AlertTriangle,
-  Pencil,
-  X,
-  Loader2,
-} from "lucide-react";
+import { Package, Plus, Search, Trash2, AlertTriangle, Pencil, X, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInventory, updateProduct, deleteProduct } from "@/api/inventory.api";
 import API from "@/api/axios";
@@ -44,9 +38,7 @@ export default function Products() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const handleDelete = async (id, name) => {
     if (window.confirm(`Delete product "${name}" from inventory?`)) {
@@ -54,7 +46,7 @@ export default function Products() {
         await deleteProduct(id, token);
         setProducts((prev) => prev.filter((p) => p._id !== id));
       } catch (err) {
-        alert(err.message || "Failed to delete product");
+        notify(err.message || "Failed to delete product");
       }
     }
   };
@@ -107,7 +99,7 @@ export default function Products() {
       setEditingProduct(null);
       await loadData();
     } catch (err) {
-      alert("Failed to update product: " + (err.message || "Unknown error"));
+      notify("Failed to update product: " + (err.message || "Unknown error"));
     } finally {
       setSavingEdit(false);
     }
@@ -280,7 +272,7 @@ export default function Products() {
             </thead>
 
             <tbody>
-              {filteredProducts.map((product) => {
+              <PagedRows rows={filteredProducts}>{(product) => {
                 const qty = Number(product.quantity ?? product.stockQuantity ?? 0);
                 const threshold = Number(product.minStockThreshold ?? product.reorderLevel ?? 5);
                 const isOutOfStock = qty <= 0;
@@ -347,7 +339,7 @@ export default function Products() {
                     </td>
                   </tr>
                 );
-              })}
+              }}</PagedRows>
             </tbody>
           </table>
         )}
@@ -469,10 +461,10 @@ export default function Products() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Supplier / Brand</label>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Supplier / Brand</label><StockOptions />
                 <input
                   type="text"
-                  value={editForm.supplier}
+                  list="stock-suppliers" value={editForm.supplier}
                   onChange={(e) => setEditForm((p) => ({ ...p, supplier: e.target.value }))}
                   placeholder="e.g. L'Oreal Professional"
                   className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs text-white outline-none focus:border-indigo-500"

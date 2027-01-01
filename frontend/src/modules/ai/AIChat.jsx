@@ -1,27 +1,7 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { notify } from "@/utils/notice";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import {
-  Send,
-  Bot,
-  User,
-  Sparkles,
-  Loader2,
-  ArrowRight,
-  Database,
-  Volume2,
-  VolumeX,
-  Mic,
-  MicOff,
-  SunMedium,
-  TrendingUp,
-  Package,
-  Calendar,
-  Users,
-  ExternalLink,
-  RotateCcw,
-  Play,
-  Square,
-} from "lucide-react";
+import { Send, Bot, User, Sparkles, Loader2, ArrowRight, Database, Volume2, Mic, MicOff, SunMedium, ExternalLink, RotateCcw, Square } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { sendAIChat, fetchAIHealth } from "@/api/ai.api";
 
@@ -90,7 +70,7 @@ export default function AIChat() {
   // Text-to-Speech (Read Aloud)
   const toggleSpeak = (text, index) => {
     if (!("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported in this browser.");
+      notify("Text-to-speech is not supported in this browser.");
       return;
     }
 
@@ -135,7 +115,7 @@ export default function AIChat() {
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Voice input is not supported in this browser. Please try Google Chrome or Edge.");
+      notify("Voice input is not supported in this browser. Please try Google Chrome or Edge.");
       return;
     }
 
@@ -190,7 +170,7 @@ export default function AIChat() {
       const aiReply =
         res.reply || res.message || "I analyzed your request against your latest metrics.";
       setMessages((prev) => [...prev, { type: "ai", text: aiReply }]);
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {

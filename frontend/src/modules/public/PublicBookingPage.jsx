@@ -1,26 +1,12 @@
-import React, { useState, useEffect } from "react";
+import { notify } from "@/utils/notice";
+import { API_BASE } from "@/config/apiBase";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import {
-  Calendar,
-  Clock,
-  User,
-  Phone,
-  Mail,
-  CheckCircle2,
-  CalendarDays,
-  Sparkles,
-  MapPin,
-  ChevronRight,
-  Loader2,
-  MessageSquare,
-  ExternalLink,
-  ShieldCheck,
-  Building2,
-} from "lucide-react";
+import { Calendar, Clock, User, Phone, Mail, CheckCircle2, Sparkles, ChevronRight, Loader2, MessageSquare, Building2 } from "lucide-react";
 import axios from "axios";
 
 // Public unauthenticated axios instance
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const BASE_URL = API_BASE;
 
 export default function PublicBookingPage() {
   const { tenantSlug = "default" } = useParams();
@@ -80,7 +66,7 @@ export default function PublicBookingPage() {
   const handleConfirmBooking = async (e) => {
     e.preventDefault();
     if (!clientName || !clientPhone) {
-      alert("Please enter your name and phone number.");
+      notify("Please enter your name and phone number.");
       return;
     }
 
@@ -108,7 +94,7 @@ export default function PublicBookingPage() {
         setStep(4); // Confirmed
       }
     } catch (err) {
-      alert(
+      notify(
         err.response?.data?.message ||
           "Failed to confirm booking. Please try again."
       );
@@ -245,7 +231,8 @@ export default function PublicBookingPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">
-              {business.services?.map((svc) => (
+              {!business.services?.length && <p className="text-slate-300 md:col-span-3">No services are available for online booking. Please contact the business directly.</p>}
+                {business.services?.map((svc) => (
                 <div
                   key={svc.id}
                   onClick={() => setSelectedService(svc)}

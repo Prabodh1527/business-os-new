@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useMasterOptions } from "@/hooks/useMasterOptions";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
 import {
   PlusCircle,
   Trash2,
@@ -11,6 +13,8 @@ import { createTask, deleteTask, fetchTasks, updateTask } from "@/api/tasks.api"
 
 export default function MyTasks() {
   const { token, user } = useAuth();
+  const priorities = useMasterOptions("Task Priority");
+  const [query,setQuery] = useState("");
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -37,9 +41,7 @@ export default function MyTasks() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
+  usePageLoad(loadTasks, loadTasks);
 
   const toggleTaskStatus = async (task) => {
     const nextStatus = task.status === "Completed" ? "Pending" : "Completed";
@@ -55,6 +57,7 @@ export default function MyTasks() {
   const handleDeleteTask = async (id) => {
     try {
       setError("");
+      if (!window.confirm("Delete this personal task?")) return;
       await deleteTask(id, token);
       await loadTasks();
     } catch (deleteError) {
@@ -97,6 +100,7 @@ export default function MyTasks() {
   const highPriorityCount = tasks.filter((t) => t.priority === "High" && t.status !== "Completed").length;
 
   const filteredTasks = tasks.filter((task) => {
+    if (!task.title.toLowerCase().includes(query.trim().toLowerCase())) return false;
     if (filter === "ALL") return true;
     return filter === "Pending" ? task.status !== "Completed" : task.status === filter;
   });
@@ -153,7 +157,7 @@ export default function MyTasks() {
             <h2 className="text-lg font-semibold text-white">Task Items</h2>
           </div>
 
-          {/* Filter Pills */}
+          <input aria-label="Search tasks" type="search" placeholder="Search tasks" className="rounded-xl bg-slate-800 p-3" value={query} onChange={e=>setQuery(e.target.value)} />
           <div className="flex items-center gap-2">
             {["ALL", "Pending", "Completed"].map((f) => (
               <button
@@ -177,7 +181,7 @@ export default function MyTasks() {
 
             return (
               <div
-                key={task.id}
+                key={task._id || task.id}
                 className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border p-4 transition-all ${
                   isCompleted
                     ? "border-slate-800/60 bg-slate-950/40 opacity-70"
@@ -186,7 +190,7 @@ export default function MyTasks() {
               >
                 <div className="flex items-start gap-3.5">
                   <button
-                    onClick={() => toggleTaskStatus(task)}
+                    aria-label={(isCompleted ? "Reopen " : "Complete ") + task.title} onClick={() => toggleTaskStatus(task)}
                     className={`mt-0.5 rounded-lg p-1 transition ${
                       isCompleted ? "text-emerald-400" : "text-slate-500 hover:text-slate-300"
                     }`}
@@ -287,9 +291,7 @@ export default function MyTasks() {
                     onChange={(e) => setNewTask({ ...newTask, priority: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none"
                   >
-                    <option>High</option>
-                    <option>Medium</option>
-                    <option>Low</option>
+                    {[...new Set([...priorities,"High","Medium","Low"])].map(value=><option key={value}>{value}</option>)}
                   </select>
                 </div>
               </div>

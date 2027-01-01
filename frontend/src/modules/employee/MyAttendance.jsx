@@ -1,3 +1,5 @@
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, CheckCircle2, Clock3, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -56,8 +58,8 @@ export default function MyAttendance() {
     }
   }, [token]);
 
+  usePageLoad(loadAttendance, loadAttendance);
   useEffect(() => {
-    loadAttendance();
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, [loadAttendance]);
@@ -169,7 +171,7 @@ export default function MyAttendance() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-800 bg-slate-950/40 text-xs uppercase text-slate-400"><tr><th className="rounded-l-xl px-4 py-3">Date</th><th className="px-4 py-3">Clock In</th><th className="px-4 py-3">Clock Out</th><th className="px-4 py-3">Hours</th><th className="rounded-r-xl px-4 py-3">Status</th></tr></thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-300">{filteredRecords.map((record) => <tr key={record._id} className="transition hover:bg-slate-800/40"><td className="px-4 py-3.5 font-medium text-white">{record.date}</td><td className="px-4 py-3.5 font-mono text-xs">{record.checkIn}</td><td className="px-4 py-3.5 font-mono text-xs">{record.checkOut || "—"}</td><td className="px-4 py-3.5 text-emerald-300">{Number(record.hours || 0).toFixed(1)}h</td><td className="px-4 py-3.5">{record.status}</td></tr>)}</tbody>
+              <tbody className="divide-y divide-slate-800/60 text-slate-300"><PagedRows rows={filteredRecords}>{(record) => <tr key={record._id} className="transition hover:bg-slate-800/40"><td className="px-4 py-3.5 font-medium text-white">{record.date}</td><td className="px-4 py-3.5 font-mono text-xs">{record.checkIn}</td><td className="px-4 py-3.5 font-mono text-xs">{record.checkOut || "—"}</td><td className="px-4 py-3.5 text-emerald-300">{Number(record.hours || 0).toFixed(1)}h</td><td className="px-4 py-3.5">{record.status}</td></tr>}</PagedRows></tbody>
             </table>
           </div>
         )}

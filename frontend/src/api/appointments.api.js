@@ -1,7 +1,6 @@
+import { API_BASE } from "@/config/apiBase";
 // frontend/src/api/appointments.api.js
-const API_BASE =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000";
+
 
 const getHeaders = (token) => ({
   "Content-Type": "application/json",
@@ -43,7 +42,7 @@ export const updateAppointment = async (id, data, token) => {
     headers: getHeaders(token),
     body: JSON.stringify(data),
   });
-  if (!response.ok) throw new Error("Failed to update appointment");
+  if (!response.ok) throw new Error((await response.json()).message || "Failed to update appointment");
   return response.json();
 };
 

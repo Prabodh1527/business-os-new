@@ -1,49 +1,50 @@
+import { addDefaults } from "../services/masterDefaults.js";
 import mongoose from "mongoose";
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import nodemailer from "nodemailer";
 import crypto from "crypto";
 
 import User from "../models/User.js";
 import Tenant from "../models/Tenant.js";
-import { createTransporter } from "../utils/email.js";
+import { mail } from "../services/mail.js";
 
 const router = express.Router();
 
-const JWT_SECRET =
-  process.env.JWT_SECRET || "business_os_super_secret_key_2026";
+import { protect as authenticateToken, JWT_SECRET } from "../middleware/auth.middleware.js";
+import employeeRoutes from "./employee.routes.js";
 
-// ==========================================
-// MIDDLEWARE TO AUTHENTICATE JWT TOKEN
-// ==========================================
-
-const authenticateToken = (req, res, next) => {
-  const authHeader =
-    req.headers.authorization || req.headers.Authorization;
-
-  const token =
-    authHeader && authHeader.split(" ")[1];
-
-  if (!token) {
-    return res.status(401).json({
-      success: false,
-      message: "Access token required.",
-    });
+const otpDigest = (email, otp) => crypto.createHmac("sha256", JWT_SECRET).update(email + ":" + otp).digest("hex");
+// Bound authentication retries per account and route. Shared deployments should
+// also enforce request limits at the ingress across all replicas.
+const attempts = new Map();
+const limits = { "/login": 20, "/forgot-password": 4, "/reset-password": 8 };
+setInterval(() => {
+  for (const [key, bucket] of attempts) if (bucket.until <= Date.now()) attempts.delete(key);
+}, 60000).unref();
+router.use((req, res, next) => {
+  const { password, newPassword, email } = req.body || {};
+  const path = req.path.toLowerCase().replace(/\/$/, "");
+  const chosen = path === "/register" ? password : newPassword;
+  if (chosen !== undefined && (typeof chosen !== "string" || chosen.length < 8 || Buffer.byteLength(chosen) > 72)) {
+    return res.status(400).json({ success: false, message: "Use at least 8 characters and at most 72 bytes for your password." });
   }
-
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(403).json({
-        success: false,
-        message: "Invalid or expired token.",
-      });
+  if (email !== undefined && (typeof email !== "string" || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim()))) {
+    return res.status(400).json({ success: false, message: "Enter a valid email address." });
+  }
+  if (limits[path] && email) {
+    const key = path + ":" + email.trim().toLowerCase();
+    let bucket = attempts.get(key);
+    if (!bucket || bucket.until <= Date.now()) {
+      bucket = { count: 0, until: Date.now() + 600000 };
+      attempts.set(key, bucket);
     }
-
-    req.user = user;
-    next();
-  });
-};
+    if (++bucket.count > limits[path]) {
+      return res.status(429).json({ success: false, message: "Too many attempts. Try again in ten minutes." });
+    }
+  }
+  next();
+});
 
 // ==========================================
 // HELPER: GENERATE TENANT DATABASE NAME
@@ -160,6 +161,7 @@ router.post("/register", async (req, res) => {
     await newUser.save({
       validateModifiedOnly: true,
     });
+    await addDefaults(tenant._id).catch(() => console.warn("Initial configuration incomplete. Retry from Masters."));
 
     // ------------------------------------------
     // GENERATE JWT
@@ -222,16 +224,11 @@ router.post("/register", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      "Registration Error:",
-      error
-    );
+    console.error("Registration Error.");
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Server error during registration.",
+      message: "Server error during registration.",
     });
   }
 });
@@ -357,11 +354,11 @@ router.post("/login", async (req, res) => {
     // TENANT STATUS
     // ------------------------------------------
 
-    if (tenant.status !== "ACTIVE") {
+    if (!["ACTIVE", "ON_LEAVE"].includes(user.status.toUpperCase()) || tenant.status !== "ACTIVE") {
       return res.status(403).json({
         success: false,
         message:
-          "Your business workspace is currently suspended.",
+          "Your account or workspace is inactive.",
       });
     }
 
@@ -369,9 +366,11 @@ router.post("/login", async (req, res) => {
     // GENERATE JWT
     // ------------------------------------------
 
+    attempts.delete("/login:" + normalizedEmail);
     const token = jwt.sign(
       {
         userId: user._id,
+        version: user.sessionVersion || 0,
         id: user._id,
         _id: user._id,
 
@@ -418,6 +417,10 @@ router.post("/login", async (req, res) => {
       user: {
         _id: user._id,
         name: user.name,
+        employeeId: user.employeeId,
+        disabled: tenant.staffAccess?.find(row => row.title === user.jobTitle)?.disabled || [],
+        department: user.department,
+        jobTitle: user.jobTitle,
         email: user.email,
         role: user.role,
 
@@ -439,16 +442,11 @@ router.post("/login", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      "Login Error:",
-      error
-    );
+    console.error("Login Error.");
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        "Server error during login.",
+      message: "Server error during login.",
     });
   }
 });
@@ -480,20 +478,11 @@ router.post(
           email: normalizedEmail,
         });
 
-      if (!user) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "No account registered with this email address.",
-        });
-      }
+      if (!mail.configured()) return res.status(503).json({ success: false, message: "Password reset email is unavailable. Contact your administrator." });
+      if (!user) return res.json({ success: true, message: "If the account exists, a reset code will be emailed." });
 
-      const otp = Math.floor(
-        100000 +
-          Math.random() * 900000
-      ).toString();
-
-      user.resetOtp = otp;
+      const otp = crypto.randomInt(100000, 1000000).toString();
+      user.resetOtp = otpDigest(normalizedEmail, otp);
 
       user.resetOtpExpire =
         Date.now() +
@@ -503,22 +492,7 @@ router.post(
         validateModifiedOnly: true,
       });
 
-      // ------------------------------------------
-      // SEND EMAIL
-      // ------------------------------------------
-      const transporter = createTransporter();
-
-      if (!transporter) {
-        console.warn(`⚠️ SMTP not configured on server. Generated OTP for ${normalizedEmail}: ${otp}`);
-        return res.status(500).json({
-          success: false,
-          message: "Email delivery service is not configured on this server. Please ensure SMTP_USER and SMTP_PASS are set in your hosting environment variables (e.g. Render Dashboard).",
-          debugOtp: process.env.NODE_ENV !== "production" ? otp : undefined,
-        });
-      }
-
       const mailOptions = {
-        from: `Business OS <${process.env.SMTP_USER}>`,
         to: normalizedEmail,
         subject: "Password Reset OTP - Business OS",
         html: `
@@ -544,33 +518,19 @@ router.post(
       };
 
       try {
-        await transporter.sendMail(mailOptions);
-        console.log(`✅ Password reset OTP sent to ${normalizedEmail}`);
-      } catch (mailErr) {
-        console.error("❌ Email delivery failed:", mailErr.message);
-        return res.status(500).json({
-          success: false,
-          message: `Email delivery failed: ${mailErr.message}. Verify that SMTP_USER and Gmail App Password are valid in hosting environment variables.`,
-        });
+        await mail.send(mailOptions);
+      } catch {
+        await User.updateOne({ _id: user._id, resetOtp: user.resetOtp },
+          { $unset: { resetOtp: 1, resetOtpExpire: 1 } });
+        return res.status(503).json({ success: false, message: "Reset email unavailable. Contact your administrator or try again later." });
       }
 
       return res.status(200).json({
         success: true,
-        message: "Password reset OTP has been sent to your email address.",
-        otp: process.env.NODE_ENV === "development" ? otp : undefined,
+        message: "If the account exists, a reset code will be emailed.",
       });
-    } catch (error) {
-      console.error(
-        "Forgot Password Error:",
-        error
-      );
-
-      return res.status(500).json({
-        success: false,
-        message:
-          error.message ||
-          "Server error while sending OTP.",
-      });
+    } catch {
+      return res.status(500).json({ success: false, message: "Could not process password reset." });
     }
   }
 );
@@ -605,40 +565,19 @@ router.post(
       const normalizedEmail =
         email.toLowerCase().trim();
 
-      const user =
-        await User.findOne({
-          email: normalizedEmail,
-
-          resetOtp: otp,
-
-          resetOtpExpire: {
-            $gt: Date.now(),
-          },
-        }).select("+password");
-
-      if (!user) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid or expired OTP code.",
-        });
+      if (typeof otp !== "string" || !/^\d{6}$/.test(otp)) {
+        return res.status(400).json({ success: false, message: "Enter the six-digit code." });
       }
-
-      const salt =
-        await bcrypt.genSalt(10);
-
-      user.password =
-        await bcrypt.hash(
-          newPassword,
-          salt
-        );
-
-      user.resetOtp = undefined;
-      user.resetOtpExpire = undefined;
-
-      await user.save({
-        validateModifiedOnly: true,
+      const match = { email: normalizedEmail, resetOtp: otpDigest(normalizedEmail, otp), resetOtpExpire: { $gt: new Date() } };
+      if (!await User.exists(match)) {
+        return res.status(400).json({ success: false, message: "Invalid or expired code." });
+      }
+      const result = await User.updateOne(match, {
+        $set: { password: await bcrypt.hash(newPassword, 10) },
+        $inc: { sessionVersion: 1 },
+        $unset: { resetOtp: 1, resetOtpExpire: 1 },
       });
+      if (!result.modifiedCount) return res.status(400).json({ success: false, message: "Code already used or expired." });
 
       return res.status(200).json({
         success: true,
@@ -646,16 +585,11 @@ router.post(
           "Password reset successful! You can now log in with your new password.",
       });
     } catch (error) {
-      console.error(
-        "Reset Password Error:",
-        error
-      );
+      console.error("Reset Password Error.");
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Server error while resetting password.",
+        message: "Server error while resetting password.",
       });
     }
   }
@@ -722,6 +656,9 @@ router.put(
       const salt =
         await bcrypt.genSalt(10);
 
+      user.sessionVersion = (user.sessionVersion || 0) + 1;
+      user.resetOtp = undefined;
+      user.resetOtpExpire = undefined;
       user.password =
         await bcrypt.hash(
           newPassword,
@@ -738,16 +675,11 @@ router.put(
           "Password updated successfully!",
       });
     } catch (error) {
-      console.error(
-        "Update Password Error:",
-        error
-      );
+      console.error("Update Password Error.");
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Server error while updating password.",
+        message: "Server error while updating password.",
       });
     }
   }
@@ -758,261 +690,11 @@ router.put(
 // POST /api/auth/create-employee
 // ==========================================
 
-router.post(
-  "/create-employee",
-  authenticateToken,
-  async (req, res) => {
-    try {
-      const {
-        name,
-        email,
-        designation,
-        phone,
-        salary,
-        status,
-      } = req.body;
-
-      if (!email || !name) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Name and Email are required.",
-        });
-      }
-
-      const normalizedEmail =
-        email.toLowerCase().trim();
-
-      // Check duplicate account
-      const existingEmployee =
-        await User.findOne({
-          email: normalizedEmail,
-        });
-
-      if (existingEmployee) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "An account with this email already exists.",
-        });
-      }
-
-      // ------------------------------------------
-      // GET CREATOR
-      // ------------------------------------------
-
-      const creator =
-        await User.findById(
-          req.user.userId ||
-            req.user.id ||
-            req.user._id
-        );
-
-      if (!creator) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Creating user account not found.",
-        });
-      }
-
-      // ------------------------------------------
-      // GET TENANT
-      // ------------------------------------------
-
-      let tenant = null;
-
-      if (creator.tenantId) {
-        tenant =
-          await Tenant.findById(
-            creator.tenantId
-          );
-      }
-
-      if (!tenant) {
-        return res.status(403).json({
-          success: false,
-          message:
-            "Business workspace not found.",
-        });
-      }
-
-      if (tenant.status !== "ACTIVE") {
-        return res.status(403).json({
-          success: false,
-          message:
-            "Business workspace is suspended.",
-        });
-      }
-
-      // ------------------------------------------
-      // GENERATE TEMP PASSWORD
-      // ------------------------------------------
-
-      const generatedPassword =
-        `Emp#${crypto
-          .randomBytes(3)
-          .toString("hex")}`;
-
-      const salt =
-        await bcrypt.genSalt(10);
-
-      const hashedPassword =
-        await bcrypt.hash(
-          generatedPassword,
-          salt
-        );
-
-      // ------------------------------------------
-      // CREATE EMPLOYEE
-      // ------------------------------------------
-
-      const newEmployee =
-        await User.create({
-          name: name.trim(),
-
-          email: normalizedEmail,
-
-          password:
-            hashedPassword,
-
-          role: "EMPLOYEE",
-
-          phone,
-
-          salary,
-
-          status:
-            status || "Active",
-
-          tenantId:
-            tenant._id,
-
-          tenantDbName:
-            tenant.dbName,
-        });
-
-      // ------------------------------------------
-      // SEND EMAIL
-      // ------------------------------------------
-
-      const transporter = createTransporter();
-
-      if (transporter) {
-
-        const mailOptions = {
-          from: `Business OS <${process.env.SMTP_USER}>`,
-
-          to: normalizedEmail,
-
-          subject:
-            "Welcome to Business OS - Your Account Login Credentials",
-
-          html: `
-            <div style="font-family: Arial, sans-serif; max-width: 500px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
-
-              <h2 style="color: #4f46e5; margin-top: 0;">
-                Welcome aboard, ${name}!
-              </h2>
-
-              <p style="color: #334155;">
-                Your employee profile has been created
-                in Business OS.
-              </p>
-
-              <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin: 20px 0;">
-
-                <p style="margin: 0 0 8px 0; color: #475569;">
-                  <strong>Login Portal:</strong>
-                  <a href="http://localhost:5173/login" style="color: #4f46e5;">
-                    Access Portal
-                  </a>
-                </p>
-
-                <p style="margin: 0 0 8px 0; color: #475569;">
-                  <strong>Email / Username:</strong>
-                  ${normalizedEmail}
-                </p>
-
-                <p style="margin: 0; color: #475569;">
-                  <strong>Temporary Password:</strong>
-                  <span style="font-family: monospace; font-size: 16px; font-weight: bold; color: #1e293b;">
-                    ${generatedPassword}
-                  </span>
-                </p>
-
-              </div>
-
-              <p style="color: #64748b; font-size: 13px;">
-                Please log in using these credentials.
-              </p>
-
-            </div>
-          `,
-        };
-
-        await transporter.sendMail(
-          mailOptions
-        );
-
-        console.log(
-          `✅ Welcome email with credentials sent to ${normalizedEmail}`
-        );
-      } else {
-        console.warn(
-          `⚠️ SMTP not configured. Employee credentials for ${normalizedEmail}: ${generatedPassword}`
-        );
-      }
-
-      return res.status(201).json({
-        success: true,
-
-        message:
-          "Employee created and login credentials sent via email!",
-
-        employee: {
-          _id:
-            newEmployee._id,
-
-          name:
-            newEmployee.name,
-
-          email:
-            newEmployee.email,
-
-          designation:
-            designation ||
-            "Employee",
-
-          phone,
-
-          salary,
-
-          status:
-            newEmployee.status,
-
-          tenantId:
-            tenant._id,
-
-          tenantDbName:
-            tenant.dbName,
-        },
-      });
-    } catch (error) {
-      console.error(
-        "Create Employee Error:",
-        error
-      );
-
-      return res.status(500).json({
-        success: false,
-        message:
-          error.message ||
-          "Failed to create employee.",
-      });
-    }
-  }
-);
+router.post("/create-employee", authenticateToken, (req, res, next) => {
+  req.body.role = req.body.designation || "Staff";
+  req.url = "/";
+  employeeRoutes(req, res, next);
+});
 // ==========================================
 // 7. DELETE ACCOUNT + WORKSPACE
 // DELETE /api/auth/account
@@ -1129,7 +811,15 @@ router.delete(
       // DELETE TENANT DATABASE
       // ------------------------------------------
 
+      if (String(tenant.ownerId) !== String(user._id)) {
+        return res.status(403).json({ success: false, message: "Workspace owner required." });
+      }
       if (tenant.dbName) {
+        if (!/^tenant_(?:[a-z0-9_]+_)?\d{13}$/i.test(tenant.dbName) ||
+            tenant.dbName.toLowerCase() === mongoose.connection.name.toLowerCase() ||
+            await Tenant.exists({ _id: { $ne: tenant._id }, dbName: tenant.dbName })) {
+          return res.status(409).json({ success: false, message: "Database ownership needs manual review. No data deleted." });
+        }
         try {
           const tenantDb =
             mongoose.connection.useDb(
@@ -1141,14 +831,9 @@ router.delete(
 
           await tenantDb.dropDatabase();
 
-          console.log(
-            `✅ Tenant database deleted: ${tenant.dbName}`
-          );
+
         } catch (dbError) {
-          console.error(
-            "Tenant database deletion error:",
-            dbError
-          );
+          console.error("Tenant database deletion error.");
 
           return res.status(500).json({
             success: false,
@@ -1166,10 +851,6 @@ router.delete(
         tenantId: tenant._id,
       });
 
-      console.log(
-        `✅ Users deleted for tenant: ${tenant._id}`
-      );
-
       // ------------------------------------------
       // DELETE TENANT RECORD
       // ------------------------------------------
@@ -1177,10 +858,6 @@ router.delete(
       await Tenant.deleteOne({
         _id: tenant._id,
       });
-
-      console.log(
-        `✅ Tenant record deleted: ${tenant._id}`
-      );
 
       // ------------------------------------------
       // RESPONSE
@@ -1193,16 +870,11 @@ router.delete(
       });
 
     } catch (error) {
-      console.error(
-        "Delete Account Error:",
-        error
-      );
+      console.error("Delete Account Error.");
 
       return res.status(500).json({
         success: false,
-        message:
-          error.message ||
-          "Unable to delete account and workspace.",
+        message: "Unable to delete account and workspace.",
       });
     }
   }

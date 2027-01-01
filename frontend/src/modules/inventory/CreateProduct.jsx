@@ -1,3 +1,4 @@
+import StockOptions from "@/components/common/StockOptions";
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -14,28 +15,24 @@ import { createProduct } from "@/api/inventory.api";
 import API from "@/api/axios";
 
 export default function CreateProduct() {
+
   const navigate = useNavigate();
   const { token } = useAuth();
 
   const [formData, setFormData] = useState({
     name: "",
     sku: "",
+    unit: "",
     category: "",
     stock: "",
-    price: "",
+    price: "", taxRate: "0",
     supplier: "",
     minStockThreshold: "5",
   });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [categoryOptions, setCategoryOptions] = useState([
-    "Hair Care",
-    "Skin Care",
-    "Styling & Tools",
-    "Retail Supplies",
-    "General Supplies",
-  ]);
+  const [categoryOptions, setCategoryOptions] = useState([]);
 
   useEffect(() => {
     if (!token) return;
@@ -44,7 +41,7 @@ export default function CreateProduct() {
         const res = await API.get("/masters?type=Product Category");
         if (res.data?.masters?.length > 0) {
           const names = res.data.masters.map((m) => m.name);
-          setCategoryOptions([...new Set([...names, ...categoryOptions])]);
+          setCategoryOptions(names);
         }
       } catch (err) {
         console.warn("Could not load category masters:", err);
@@ -74,12 +71,14 @@ export default function CreateProduct() {
       const payload = {
         name: formData.name.trim(),
         sku: formData.sku.trim() || `SKU-${Date.now().toString().slice(-6)}`,
+        unit: formData.unit.trim(),
         category: formData.category.trim() || "General",
         price: Number(formData.price) || 0,
         unitPrice: Number(formData.price) || 0,
         quantity: Number(formData.stock) || 0,
         stockQuantity: Number(formData.stock) || 0,
-        minStockThreshold: Number(formData.minStockThreshold) || 5,
+        minStockThreshold: Number(formData.minStockThreshold || 0),
+        taxRate: Number(formData.taxRate),
         supplier: formData.supplier.trim() || "",
       };
 
@@ -133,7 +132,7 @@ export default function CreateProduct() {
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
-                placeholder="e.g. Premium Shampoo"
+                placeholder="Product name"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
                 required
               />
@@ -154,7 +153,7 @@ export default function CreateProduct() {
                 name="sku"
                 value={formData.sku}
                 onChange={handleChange}
-                placeholder="e.g. SHAMP-01"
+                placeholder="Optional stock code"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500 font-mono"
               />
             </div>
@@ -173,7 +172,7 @@ export default function CreateProduct() {
                 list="product-categories-list"
                 value={formData.category}
                 onChange={handleChange}
-                placeholder="Hair Care, Skin Care..."
+                placeholder="Choose or enter a category"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
               />
               <datalist id="product-categories-list">
@@ -233,7 +232,7 @@ export default function CreateProduct() {
             <input
               type="number"
               name="minStockThreshold"
-              min="1"
+              min="0"
               value={formData.minStockThreshold}
               onChange={handleChange}
               placeholder="5"
@@ -241,7 +240,15 @@ export default function CreateProduct() {
             />
           </div>
 
-          {/* Supplier */}
+          <label className="block text-sm text-slate-300">
+            Units of Measurement
+            <input className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white"
+              name="unit" value={formData.unit} onChange={handleChange} list="unit-options" placeholder="Choose or enter a value" />
+            <StockOptions />
+          </label>
+          <label className="block text-sm text-slate-300">Tax rate (%)
+            <input type="number" name="taxRate" min="0" max="100" step="0.01" list="stock-tax" required value={formData.taxRate} onChange={handleChange} className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 p-3" />
+          </label>
           <div className="md:col-span-2">
             <label className="mb-2 block text-sm text-slate-300">Supplier Name</label>
             <div className="relative">
@@ -250,10 +257,10 @@ export default function CreateProduct() {
                 className="absolute left-3 top-3.5 text-slate-500"
               />
               <input
-                name="supplier"
+                name="supplier" list="stock-suppliers"
                 value={formData.supplier}
                 onChange={handleChange}
-                placeholder="e.g. Beauty Supplies Co."
+                placeholder="Find a supplier or enter a name"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
               />
             </div>

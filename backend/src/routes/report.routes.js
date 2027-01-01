@@ -21,13 +21,13 @@ router.get("/summary", async (req, res) => {
 
     const [invoices, inventory, customers, employees, expenses, appointments, attendances, payrolls] =
       await Promise.all([
-        Invoice.find({ tenantId }).populate("customer", "name phone email").sort({ createdAt: -1 }),
+        Invoice.find({ tenantId }).sort({ createdAt: -1 }),
         Inventory.find({ tenantId }).sort({ quantity: 1 }),
         Customer.find({ tenantId }).sort({ createdAt: -1 }),
         Employee.find({ tenantId }),
         Expense.find({ tenantId }).sort({ date: -1 }),
-        Appointment.find({ tenantId }).populate("customerId", "name phone").populate("assignedEmployeeId", "name").sort({ date: -1 }),
-        Attendance.find({ tenantId }).sort({ date: -1 }).limit(200),
+        Appointment.find({ tenantId }).sort({ date: -1 }),
+        Attendance.find({ tenantId, date: { $gte: new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10) } }),
         Payroll.find({ tenantId }).sort({ createdAt: -1 }),
       ]);
 
@@ -45,7 +45,7 @@ router.get("/summary", async (req, res) => {
     });
 
     // Customer spending map
-    const customerSpendMap = {};
+    const customerSpendMap = Object.create(null);
 
     // 7-day daily sales map
     const now = new Date();
@@ -73,28 +73,20 @@ router.get("/summary", async (req, res) => {
         pendingRevenue += balance;
       }
 
-      // Monthly aggregation
-      const invDate = inv.createdAt ? new Date(inv.createdAt) : new Date();
-      const monthName = months[invDate.getMonth()];
-      if (monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
-        monthlyRevenueMap[monthName] += paid > 0 ? paid : grandTotal;
+      if (!["PAID", "PARTIAL"].includes(inv.status)) return;
+      for (const receipt of inv.receipts()) {
+        const date = new Date(receipt.paidAt);
+        if (date.getUTCFullYear() === new Date().getUTCFullYear()) {
+          monthlyRevenueMap[months[date.getUTCMonth()]] += receipt.amount;
+        }
+        const day = last7DaysMap[date.toISOString().slice(0, 10)];
+        if (day) {
+          day.sales = Math.round((day.sales + receipt.amount) * 100) / 100;
+          day.count++;
+        }
+        const method = String(receipt.method || "").toUpperCase().replaceAll(" ", "_");
+        paymentMethods[Object.hasOwn(paymentMethods, method) ? method : "OTHER"] += receipt.amount;
       }
-
-      // Last 7 days aggregation
-      const dateKey = invDate.toISOString().split("T")[0];
-      if (last7DaysMap[dateKey]) {
-        last7DaysMap[dateKey].sales += paid > 0 ? paid : grandTotal;
-        last7DaysMap[dateKey].count += 1;
-      }
-
-      // Payment method
-      const method = (inv.paymentMethod || "").toUpperCase();
-      if (paymentMethods[method] !== undefined) {
-        paymentMethods[method] += paid > 0 ? paid : grandTotal;
-      } else {
-        paymentMethods.OTHER += paid > 0 ? paid : grandTotal;
-      }
-
       // Customer spending
       const cName = inv.customer?.name || (typeof inv.customer === "string" ? inv.customer : "Walk-in Client");
       customerSpendMap[cName] = (customerSpendMap[cName] || 0) + (paid > 0 ? paid : grandTotal);
@@ -116,7 +108,7 @@ router.get("/summary", async (req, res) => {
     let totalStockValue = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
-    const categoryStats = {};
+    const categoryStats = Object.create(null);
     const criticalItems = [];
 
     inventory.forEach((item) => {
@@ -163,19 +155,29 @@ router.get("/summary", async (req, res) => {
 
     // 3. Expenses Analytics
     let totalExpenses = 0;
-    const expenseCategoryMap = {};
+    const expenseCategoryMap = Object.create(null);
     expenses.forEach((exp) => {
+      if (exp.status && exp.status !== "Paid") return;
       const amt = Number(exp.amount || 0);
       totalExpenses += amt;
       const cat = exp.category || "General";
       expenseCategoryMap[cat] = (expenseCategoryMap[cat] || 0) + amt;
 
       const expDate = exp.date ? new Date(exp.date) : new Date(exp.createdAt || Date.now());
-      const mName = months[expDate.getMonth()];
-      if (mName) {
+      const mName = months[expDate.getUTCMonth()];
+      if (expDate.getUTCFullYear() === now.getUTCFullYear() && mName) {
         monthlyExpenseMap[mName] += amt;
       }
     });
+
+    let payrollPaid = 0;
+    for (const row of payrolls) {
+      if (row.status !== "Paid") continue;
+      const amount = Number(row.netSalary ?? row.net ?? 0);
+      payrollPaid += amount;
+      const paid = new Date(row.paidDate || row.updatedAt);
+      if (paid.getUTCFullYear() === now.getUTCFullYear()) monthlyExpenseMap[months[paid.getUTCMonth()]] += amount;
+    }
 
     const monthlyComparison = months.map((m) => {
       const rev = Math.round((monthlyRevenueMap[m] || 0) * 100) / 100;
@@ -190,7 +192,7 @@ router.get("/summary", async (req, res) => {
 
     // 4. Employee & Attendance Analytics
     let totalPayroll = 0;
-    const departmentMap = {};
+    const departmentMap = Object.create(null);
     employees.forEach((emp) => {
       const sal = Number(emp.salary || emp.baseSalary || 0);
       totalPayroll += sal;
@@ -200,7 +202,7 @@ router.get("/summary", async (req, res) => {
 
     // Attendance weekly distribution
     const weeklyAttendanceMap = {};
-    for (let i = 5; i >= 0; i--) {
+    for (let i = 6; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(d.getDate() - i);
       const dateStr = d.toISOString().split("T")[0];
@@ -232,7 +234,7 @@ router.get("/summary", async (req, res) => {
     });
 
     // 6. Net Profit
-    const netProfit = Math.max(0, totalRevenue - totalExpenses);
+    const netProfit = totalRevenue - totalExpenses - payrollPaid;
     const profitMargin = totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0;
 
     // Recent Invoices formatted
@@ -244,7 +246,7 @@ router.get("/summary", async (req, res) => {
       amountPaid: Number(inv.amountPaid || 0),
       balanceDue: Number(inv.balanceDue || 0),
       status: inv.status || "PENDING",
-      paymentMethod: inv.paymentMethod || "UPI",
+      paymentMethod: inv.paymentMethod || "PENDING",
       createdAt: inv.createdAt,
     }));
 
@@ -273,6 +275,7 @@ router.get("/summary", async (req, res) => {
         employees: {
           totalEmployees: employees.length,
           totalPayroll,
+          payrollPaid,
           activeCount: employees.filter((e) => (e.status || "").toUpperCase() === "ACTIVE").length,
           departmentBreakdown: departmentMap,
           weeklyAttendance,

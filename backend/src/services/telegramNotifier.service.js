@@ -29,7 +29,7 @@ async function getTenantTelegramContext(tenantId) {
       companyName: tenant.companyName || "Business OS",
     };
   } catch (err) {
-    console.warn("⚠️ Error getting tenant Telegram context:", err.message);
+    console.warn("⚠️ Error getting tenant Telegram context.");
     return null;
   }
 }
@@ -123,7 +123,7 @@ async function dispatchWhatsAppIfEnabled({ tenant, to, text, event }) {
       });
     }
   } catch (err) {
-    console.warn("WhatsApp notification error:", err.message);
+    console.warn("WhatsApp notification error.");
   }
 }
 
@@ -146,7 +146,7 @@ async function getTenantAdminChatIds(tenantId, fallbackAdminChatId = "") {
       if (u.telegramChatId) chatIds.add(u.telegramChatId);
     });
   } catch (err) {
-    console.warn("Could not fetch admin chat IDs:", err.message);
+    console.warn("Could not fetch admin chat IDs.");
   }
 
   return Array.from(chatIds);
@@ -178,7 +178,7 @@ async function getEmployeeChatId(tenantId, { name, email, employeeId }) {
       if (emp?.telegramChatId) return { chatId: emp.telegramChatId, name: emp.name };
     }
   } catch (err) {
-    console.warn("Could not find employee Telegram chat ID:", err.message);
+    console.warn("Could not find employee Telegram chat ID.");
   }
   return null;
 }
@@ -205,7 +205,7 @@ async function getCustomerChatId(tenantId, { email, phone, name }) {
       return { chatId: customer.telegramChatId, name: customer.name };
     }
   } catch (err) {
-    console.warn("Could not find customer Telegram chat ID:", err.message);
+    console.warn("Could not find customer Telegram chat ID.");
   }
   return null;
 }
@@ -319,7 +319,7 @@ export async function notifyAppointmentEvent({ tenantId, appointment, eventType 
       });
     }
   } catch (err) {
-    console.warn("⚠️ Appointment Telegram notification error:", err.message);
+    console.warn("⚠️ Appointment Telegram notification error.");
   }
 }
 
@@ -408,7 +408,7 @@ export async function notifyInvoiceEvent({ tenantId, invoice, eventType = "CREAT
       });
     }
   } catch (err) {
-    console.warn("⚠️ Invoice notification error:", err.message);
+    console.warn("⚠️ Invoice notification error.");
   }
 }
 
@@ -471,7 +471,7 @@ export async function notifyTaskEvent({ tenantId, task, eventType = "ASSIGNED" }
       }
     }
   } catch (err) {
-    console.warn("⚠️ Task Telegram notification error:", err.message);
+    console.warn("⚠️ Task Telegram notification error.");
   }
 }
 
@@ -540,7 +540,7 @@ export async function notifyLeaveEvent({ tenantId, leave, eventType = "SUBMITTED
       }
     }
   } catch (err) {
-    console.warn("⚠️ Leave Telegram notification error:", err.message);
+    console.warn("⚠️ Leave Telegram notification error.");
   }
 }
 
@@ -592,7 +592,7 @@ export async function notifyInventoryAlert({ tenantId, item, eventType = "LOW_ST
 
     recentInventoryAlerts.set(cacheKey, Date.now());
   } catch (err) {
-    console.warn("⚠️ Inventory Telegram alert error:", err.message);
+    console.warn("⚠️ Inventory Telegram alert error.");
   }
 }
 
@@ -629,7 +629,7 @@ export async function notifyPurchaseOrderEvent({ tenantId, po, eventType = "CREA
       });
     }
   } catch (err) {
-    console.warn("⚠️ PO Telegram notification error:", err.message);
+    console.warn("⚠️ PO Telegram notification error.");
   }
 }
 
@@ -669,6 +669,6 @@ export async function notifyDailyBusinessSummary({ tenantId }) {
     tenant.telegramConfig.lastDailySummarySent = new Date();
     await tenant.save();
   } catch (err) {
-    console.warn("⚠️ Daily summary Telegram dispatch error:", err.message);
+    console.warn("⚠️ Daily summary Telegram dispatch error.");
   }
 }

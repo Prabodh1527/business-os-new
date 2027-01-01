@@ -1,21 +1,10 @@
+import { notify } from "@/utils/notice";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import {
-  Users,
-  BadgeCheck,
-  IndianRupee,
-  Plus,
-  Search,
-  Filter,
-  Download,
-  Eye,
-  Trash2,
-  X,
-  Clock,
-  Archive,
-  Pencil,
-} from "lucide-react";
+import { useState, useMemo, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { Users, BadgeCheck, IndianRupee, Plus, Search, Filter, Download, Eye, Trash2, X, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchEmployees,
@@ -26,7 +15,7 @@ import {
 import API from "@/api/axios";
 
 export default function Employees() {
-  const navigate = useNavigate();
+
   const { token } = useAuth();
 
   const [employees, setEmployees] = useState([]);
@@ -46,20 +35,8 @@ export default function Employees() {
     status: "ACTIVE",
   });
 
-  const [rolesMaster, setRolesMaster] = useState([
-    "Store Manager",
-    "Senior Specialist",
-    "Staff Stylist",
-    "Frontdesk / Receptionist",
-    "Inventory Supervisor",
-  ]);
-  const [departmentsMaster, setDepartmentsMaster] = useState([
-    "Operations",
-    "Customer Service",
-    "Inventory & Logistics",
-    "Finance & Accounts",
-    "Marketing & Growth",
-  ]);
+  const [rolesMaster, setRolesMaster] = useState([]);
+  const [departmentsMaster, setDepartmentsMaster] = useState(["Operations"]);
 
   const loadEmployees = useCallback(async () => {
     try {
@@ -76,7 +53,9 @@ export default function Employees() {
           setRolesMaster(rolesRes.data.masters.map((m) => m.name));
         }
         if (deptRes.data?.masters?.length > 0) {
-          setDepartmentsMaster(deptRes.data.masters.map((m) => m.name));
+          const names = deptRes.data.masters.map(m=>m.name);
+          setDepartmentsMaster(names);
+          setForm(row=>names.includes(row.department) ? row : {...row,department:names[0]});
         }
       }
     } catch (err) {
@@ -86,19 +65,16 @@ export default function Employees() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadEmployees();
-  }, [loadEmployees]);
+  usePageLoad(loadEmployees, loadEmployees);
 
   // Aggregate KPI Stats
   const stats = useMemo(() => {
     let active = 0;
-    let onLeave = 0;
+
     let totalSal = 0;
 
     employees.forEach((emp) => {
       if (emp.status === "ACTIVE" || emp.status === "Active") active++;
-      if (emp.status === "ON_LEAVE" || emp.status === "On Leave") onLeave++;
       totalSal += Number(emp.salary || 0);
     });
 
@@ -124,6 +100,20 @@ export default function Employees() {
     ];
   }, [employees]);
 
+  const filteredEmployees = useMemo(() => {
+    return employees
+      .filter(
+        (emp) =>
+          emp.name?.toLowerCase().includes(search.toLowerCase()) ||
+          emp.role?.toLowerCase().includes(search.toLowerCase()) ||
+          emp.email?.toLowerCase().includes(search.toLowerCase()) ||
+          emp.employeeId?.toLowerCase().includes(search.toLowerCase())
+      )
+      .sort((a, b) =>
+        sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
+      );
+  }, [employees, search, sortAsc]);
+
   const handleChange = (e) => {
     setForm({
       ...form,
@@ -134,7 +124,7 @@ export default function Employees() {
   const handleAddEmployee = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.email.trim()) {
-      alert("Name and email are required.");
+      notify("Name and email are required.");
       return;
     }
 
@@ -142,7 +132,8 @@ export default function Employees() {
     try {
       const res = await createEmployee(form, token);
       if (res.success) {
-        alert("Employee added successfully! Login credentials dispatched via email.");
+        if (res.temporaryPassword) window.prompt(res.message + " Copy it now. It will only be shown once.", res.temporaryPassword);
+        else notify(res.message || "Employee added successfully.");
         setForm({
           name: "",
           role: "",
@@ -156,7 +147,7 @@ export default function Employees() {
         await loadEmployees();
       }
     } catch (err) {
-      alert(err.message || "Failed to add employee.");
+      notify(err.message || "Failed to add employee.");
     } finally {
       setSubmitting(false);
     }
@@ -169,7 +160,7 @@ export default function Employees() {
         prev.map((emp) => (emp._id === id ? { ...emp, status: newStatus } : emp))
       );
     } catch (err) {
-      alert(err.message || "Failed to update employee status.");
+      notify(err.message || "Failed to update employee status.");
     }
   };
 
@@ -179,16 +170,16 @@ export default function Employees() {
         await deleteEmployee(id, token);
         setEmployees((prev) => prev.filter((emp) => emp._id !== id));
       } catch (err) {
-        alert(err.message || "Failed to delete employee.");
+        notify(err.message || "Failed to delete employee.");
       }
     }
   };
 
   const exportCSV = () => {
-    if (employees.length === 0) return alert("No employees to export.");
+    if (filteredEmployees.length === 0) return notify("No employees to export.");
 
     const headers = ["Employee ID", "Name", "Role", "Phone", "Email", "Salary", "Join Date", "Status"];
-    const rows = employees.map((emp) => [
+    const rows = filteredEmployees.map((emp) => [
       emp.employeeId || emp._id,
       `"${emp.name}"`,
       `"${emp.role || ""}"`,
@@ -208,20 +199,6 @@ export default function Employees() {
     link.download = `Employees_${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
   };
-
-  const filteredEmployees = useMemo(() => {
-    return employees
-      .filter(
-        (emp) =>
-          emp.name?.toLowerCase().includes(search.toLowerCase()) ||
-          emp.role?.toLowerCase().includes(search.toLowerCase()) ||
-          emp.email?.toLowerCase().includes(search.toLowerCase()) ||
-          emp.employeeId?.toLowerCase().includes(search.toLowerCase())
-      )
-      .sort((a, b) =>
-        sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
-      );
-  }, [employees, search, sortAsc]);
 
   return (
     <div className="space-y-6">
@@ -331,7 +308,7 @@ export default function Employees() {
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white outline-none focus:border-indigo-500 cursor-pointer"
               >
-                {departmentsMaster.map((d, idx) => (
+                {[...new Set([...departmentsMaster, form.department])].filter(Boolean).map((d, idx) => (
                   <option key={idx} value={d}>
                     {d}
                   </option>
@@ -465,7 +442,7 @@ export default function Employees() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm">
-              {filteredEmployees.map((employee) => (
+              <PagedRows rows={filteredEmployees}>{(employee) => (
                 <tr
                   key={employee._id}
                   className="hover:bg-slate-800/30 transition"
@@ -536,7 +513,7 @@ export default function Employees() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

@@ -1,34 +1,9 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { notify } from "@/utils/notice";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import {
-  Send,
-  Bot,
-  User,
-  Sparkles,
-  Loader2,
-  Mic,
-  MicOff,
-  Volume2,
-  VolumeX,
-  RotateCcw,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  ClipboardList,
-  CalendarRange,
-  Zap,
-  SunMedium,
-  TrendingUp,
-  FileText,
-  BadgeCheck,
-  Building,
-} from "lucide-react";
+import { Send, Bot, User, Sparkles, Loader2, Mic, MicOff, Volume2, VolumeX, RotateCcw, Calendar, CheckCircle2, Clock, ClipboardList, CalendarRange, Zap, SunMedium, TrendingUp, FileText } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { sendAIChat, fetchAIHealth } from "@/api/ai.api";
-import { fetchAppointments } from "@/api/appointments.api";
-import { fetchTasks } from "@/api/tasks.api";
-import { fetchAttendance } from "@/api/attendance.api";
-import { fetchLeaves } from "@/api/leaves.api";
+import { sendAIChat } from "@/api/ai.api";
 
 export default function EmployeeAIChat() {
   const { user, token } = useAuth();
@@ -71,7 +46,7 @@ export default function EmployeeAIChat() {
 
   const toggleSpeak = (text, index) => {
     if (!("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported in this browser.");
+      notify("Text-to-speech is not supported in this browser.");
       return;
     }
 
@@ -100,7 +75,7 @@ export default function EmployeeAIChat() {
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Voice input is not supported in this browser. Please use Google Chrome or Edge.");
+      notify("Voice input is not supported in this browser. Please use Google Chrome or Edge.");
       return;
     }
 
@@ -129,7 +104,7 @@ export default function EmployeeAIChat() {
 
       recognitionRef.current = recognition;
       recognition.start();
-    } catch (err) {
+    } catch {
       setIsListening(false);
     }
   };
@@ -164,11 +139,7 @@ export default function EmployeeAIChat() {
         content: m.text,
       }));
 
-      // Augment query with employee persona context
-      const contextualPrompt = `[Context: I am staff member ${user?.name || "an employee"} in department ${user?.department || "Operations"}, employeeId: ${user?.employeeId || ""}. Provide helpful, accurate, and concise operational responses using our live tenant data]. ${query}`;
-
-      // CORRECT PARAMETER ORDER: (message, token, conversationHistory)
-      const res = await sendAIChat(contextualPrompt, token, historyPayload);
+        const res = await sendAIChat(query, token, historyPayload);
       const aiReply =
         res.reply || res.message || "I analyzed your request against your latest operational data.";
 

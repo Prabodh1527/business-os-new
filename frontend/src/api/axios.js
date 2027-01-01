@@ -1,8 +1,7 @@
+import { API_BASE } from "@/config/apiBase";
 import axios from 'axios';
 
-const rawBase = import.meta.env?.VITE_API_URL || 'http://localhost:5000';
-const normalizedBase = rawBase.replace(/\/+$/, '');
-const baseURL = normalizedBase.endsWith('/api') ? normalizedBase : `${normalizedBase}/api`;
+const baseURL = API_BASE + "/api";
 
 const API = axios.create({
   baseURL,
@@ -26,6 +25,7 @@ API.interceptors.response.use(
   (error) => {
     if (error.response && error.response.status === 401) {
       console.warn('Unauthorized or token expired. Redirecting to login.');
+      localStorage.removeItem('business-os-auth');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       if (window.location.pathname !== '/login') {

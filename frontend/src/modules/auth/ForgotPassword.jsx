@@ -1,14 +1,10 @@
+import { API_BASE } from "@/config/apiBase";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Mail, KeyRound, Eye, EyeOff, RotateCw } from "lucide-react";
 import AuthLayout from "@/layouts/AuthLayout";
 
-const RAW_BASE =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000";
-const API_URL = RAW_BASE.endsWith("/api")
-  ? `${RAW_BASE}/auth`
-  : `${RAW_BASE}/api/auth`;
+const API_URL = API_BASE + "/api/auth";
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -73,7 +69,7 @@ export default function ForgotPassword() {
       }
 
       setMessage("A new OTP code has been sent to your email!");
-    } catch (err) {
+    } catch {
       setError("Unable to connect to the server.");
     } finally {
       setResending(false);
@@ -91,8 +87,8 @@ export default function ForgotPassword() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters long.");
       return;
     }
 

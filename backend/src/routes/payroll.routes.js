@@ -1,5 +1,5 @@
 import express from "express";
-import nodemailer from "nodemailer";
+import { mail, mailFailure, escapeHtml, MailError } from "../services/mail.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
 import Payroll from "../models/payroll.model.js";
@@ -162,7 +162,7 @@ router.post("/calculate", async (req, res) => {
       const existing = await Payroll.findOne({
         tenantId: req.tenantId,
         month,
-        $or: [{ employeeId: emp.employeeId }, { employeeEmail: emp.email }, { employee: emp.name }],
+        employeeId: emp.employeeId,
       });
 
       // Preserve previously approved or paid records! (Critical requirement #3)
@@ -174,7 +174,7 @@ router.post("/calculate", async (req, res) => {
       // Check attendance records for the month
       const attRecords = await Attendance.find({
         tenantId: req.tenantId,
-        $or: [{ employeeId: emp.employeeId }, { employeeName: emp.name }],
+        employeeId: emp.employeeId,
         date: { $gte: monthStart, $lte: monthEnd },
       });
 
@@ -182,7 +182,7 @@ router.post("/calculate", async (req, res) => {
       const leaves = await Leave.find({
         tenantId: req.tenantId,
         status: "Approved",
-        $or: [{ employeeId: emp.employeeId }, { employeeEmail: emp.email }, { employee: emp.name }],
+        employeeId: emp.employeeId,
         from: { $lte: monthEnd },
         to:   { $gte: monthStart },
       });
@@ -198,7 +198,9 @@ router.post("/calculate", async (req, res) => {
       let approvedPaidLeaveDays = 0;
       let approvedUnpaidLeaveDays = 0;
       leaves.forEach(l => {
-        const days = Number(l.days || 1);
+        const first = l.from > monthStart ? l.from : monthStart;
+        const last = l.to < monthEnd ? l.to : monthEnd;
+        const days = l.days === 0.5 ? 0.5 : (Date.parse(last) - Date.parse(first)) / 86400000 + 1;
         if (l.isPaid) approvedPaidLeaveDays += days;
         else approvedUnpaidLeaveDays += days;
       });
@@ -346,9 +348,10 @@ router.post("/:id/pay", async (req, res) => {
     const record = await Payroll.findOne({ _id: req.params.id, tenantId: req.tenantId });
     if (!record) return res.status(404).json({ success: false, message: "Payroll record not found" });
 
+    if (record.status !== "Approved") return res.status(400).json({ success: false, message: "Approve this payroll before recording payment." });
     record.status = "Paid";
     record.paidDate = paymentDate || new Date().toISOString().slice(0, 10);
-    record.paymentRef = paymentRef || `UTR-${Date.now()}`;
+    record.paymentRef = paymentRef;
     await record.save();
 
     return res.status(200).json({ success: true, message: "Payroll marked as Paid", data: record, payroll: record });
@@ -363,10 +366,11 @@ router.get("/:id/payslip", async (req, res) => {
     const filter = { _id: req.params.id, tenantId: req.tenantId };
     if (isEmployeeUser(req)) {
       const identity = await getEmployeeIdentity(req);
+      filter.status = { $in: ["Approved", "Paid"] };
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.email ? [{ employeeEmail: identity.email }] : []),
-        ...(identity.name ? [{ employee: identity.name }] : []),
+        ...(identity.email ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }] : []),
+
       ];
     }
     const record = await Payroll.findOne(filter);
@@ -386,47 +390,20 @@ router.get("/:id/payslip", async (req, res) => {
   }
 });
 
-// ── POST /api/payroll/:id/send (email payslip PDF to employee) ────────────────
-router.post("/:id/send", async (req, res) => {
-  try {
-    if (isEmployeeUser(req)) return res.status(403).json({ success: false, message: "Owner access only." });
-    const record = await Payroll.findOne({ _id: req.params.id, tenantId: req.tenantId });
-    if (!record) return res.status(404).json({ success: false, message: "Payroll record not found" });
-
-    const recipientEmail = record.employeeEmail || (await Employee.findOne({ tenantId: req.tenantId, employeeId: record.employeeId }))?.email;
-    if (!recipientEmail) {
-      return res.status(400).json({ success: false, message: "Employee has no email address configured in the system." });
+async function emailPayslip(record, tenant, employee) {
+    if (!employee?.email || (record.employeeEmail && employee.email.toLowerCase() !== record.employeeEmail.toLowerCase())) {
+      throw new MailError("ADDRESS");
     }
-
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return res.status(400).json({
-        success: false,
-        message: "Email SMTP configuration is missing in the environment. Please configure SMTP_USER and SMTP_PASS to send payslips via email.",
-      });
-    }
-
-    const tenant = await Tenant.findOne({ _id: req.tenantId }) || await Tenant.findOne({ ownerId: req.user?._id });
-    const employee = await Employee.findOne({ tenantId: req.tenantId, employeeId: record.employeeId });
     const pdfBuffer = await generatePayslipPdfBuffer(record, tenant, employee);
-
-    const transporter = nodemailer.createTransport({
-      service: process.env.SMTP_SERVICE || "gmail",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
-
-    await transporter.sendMail({
-      from: `"${tenant?.companyName || "Business OS"}" <${process.env.SMTP_USER}>`,
-      to: recipientEmail,
+    await mail.send({
+      senderName: tenant?.companyName || "Business OS",
+      to: employee.email,
       subject: `Official Salary Statement - ${record.month} - ${tenant?.companyName || "Business OS"}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; background: #f8fafc; border-radius: 12px;">
           <h2 style="color: #4f46e5; margin-top: 0;">Salary Statement Issued</h2>
-          <p>Dear <strong>${record.employee}</strong>,</p>
-          <p>Your official salary statement for <strong>${record.month}</strong> has been finalized and issued.</p>
+          <p>Dear <strong>${escapeHtml(record.employee)}</strong>,</p>
+          <p>Your official salary statement for <strong>${escapeHtml(record.month)}</strong> has been finalized and issued.</p>
           <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: #ffffff; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0;">
             <tr style="border-bottom: 1px solid #e2e8f0; padding: 10px;">
               <td style="padding: 10px; color: #64748b;">Gross Earnings:</td>
@@ -443,7 +420,7 @@ router.post("/:id/send", async (req, res) => {
           </table>
           <p>Attached is your formal PDF payslip with complete itemized breakdown of earnings, deductions, and attendance records.</p>
           <p style="color: #64748b; font-size: 12px; margin-top: 30px; border-top: 1px solid #e2e8f0; padding-top: 15px;">
-            This is an automated communication from ${tenant?.companyName || "Business OS"}. Please do not reply directly to this email.
+            This is an automated communication from ${escapeHtml(tenant?.companyName || "Business OS")}. Please do not reply directly to this email.
           </p>
         </div>
       `,
@@ -457,16 +434,25 @@ router.post("/:id/send", async (req, res) => {
 
     record.payslipSentAt = new Date();
     await record.save();
+}
 
+router.post("/:id/send", async (req, res) => {
+  try {
+    if (isEmployeeUser(req)) return res.status(403).json({ success: false, message: "Owner access only." });
+    const record = await Payroll.findOne({ _id: req.params.id, tenantId: req.tenantId });
+    if (!record) return res.status(404).json({ success: false, message: "Payroll record not found" });
+    if (!["Approved", "Paid"].includes(record.status)) return res.status(409).json({ success: false, message: "Approve payroll before emailing a payslip." });
+    const tenant = await Tenant.findById(req.tenantId);
+    const employee = await Employee.findOne({ tenantId: req.tenantId, employeeId: record.employeeId });
+    await emailPayslip(record, tenant, employee);
     return res.status(200).json({
       success: true,
-      message: `Payslip successfully emailed to ${recipientEmail}`,
+      message: "Mail server accepted the payslip.",
       payslipSentAt: record.payslipSentAt,
       data: record,
     });
   } catch (err) {
-    console.error("❌ Send payslip email error:", err);
-    return res.status(500).json({ success: false, message: err.message || "Failed to deliver payslip email." });
+    return mailFailure(res, err);
   }
 });
 
@@ -477,101 +463,30 @@ router.post("/send-all", async (req, res) => {
     const { month } = req.body;
     if (!month) return res.status(400).json({ success: false, message: "Payroll month is required." });
 
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return res.status(400).json({
-        success: false,
-        message: "Email SMTP configuration is missing. Configure SMTP_USER and SMTP_PASS.",
-      });
-    }
-
-    const records = await Payroll.find({
-      tenantId: req.tenantId,
-      month,
-      status: { $in: ["Calculated", "Reviewed", "Approved", "Paid"] },
-    });
-
-    if (!records.length) {
-      return res.status(404).json({ success: false, message: "No payroll records found for this month." });
-    }
-
-    const tenant = (await Tenant.findOne({ _id: req.tenantId })) || (await Tenant.findOne({ ownerId: req.user?._id }));
-    const transporter = nodemailer.createTransport({
-      service: process.env.SMTP_SERVICE || "gmail",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
-
+    const records = await Payroll.find({ tenantId: req.tenantId, month, status: { $in: ["Approved", "Paid"] } });
+    if (!records.length) return res.status(404).json({ success: false, message: "No approved or paid payslips for this month." });
+    const tenant = await Tenant.findById(req.tenantId);
+    const employees = await Employee.find({ tenantId: req.tenantId, employeeId: { $in: records.map(r => r.employeeId) } });
+    const byId = new Map(employees.map(e => [String(e.employeeId), e]));
     let sentCount = 0;
-    let failedCount = 0;
-
+    let failure;
     for (const record of records) {
-      const recipientEmail =
-        record.employeeEmail ||
-        (await Employee.findOne({ tenantId: req.tenantId, employeeId: record.employeeId }))?.email;
-
-      if (!recipientEmail) {
-        failedCount++;
-        continue;
-      }
-
       try {
-        const employee = await Employee.findOne({ tenantId: req.tenantId, employeeId: record.employeeId });
-        const pdfBuffer = await generatePayslipPdfBuffer(record, tenant, employee);
-
-        await transporter.sendMail({
-          from: `"${tenant?.companyName || "Business OS"}" <${process.env.SMTP_USER}>`,
-          to: recipientEmail,
-          subject: `Official Salary Statement - ${record.month} - ${tenant?.companyName || "Business OS"}`,
-          html: `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; background: #f8fafc; border-radius: 12px;">
-              <h2 style="color: #4f46e5; margin-top: 0;">Salary Statement Issued</h2>
-              <p>Dear <strong>${record.employee}</strong>,</p>
-              <p>Your official salary statement for <strong>${record.month}</strong> has been finalized and issued.</p>
-              <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: #ffffff; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0;">
-                <tr style="border-bottom: 1px solid #e2e8f0; padding: 10px;">
-                  <td style="padding: 10px; color: #64748b;">Gross Earnings:</td>
-                  <td style="padding: 10px; font-weight: bold; text-align: right;">₹${Number(record.grossEarnings || record.salary || 0).toLocaleString("en-IN")}</td>
-                </tr>
-                <tr style="border-bottom: 1px solid #e2e8f0; padding: 10px;">
-                  <td style="padding: 10px; color: #64748b;">Total Deductions:</td>
-                  <td style="padding: 10px; font-weight: bold; text-align: right; color: #e11d48;">₹${Number(record.totalDeductions || record.deduction || 0).toLocaleString("en-IN")}</td>
-                </tr>
-                <tr style="background: #f1f5f9; padding: 10px;">
-                  <td style="padding: 10px; font-weight: bold; color: #1e293b;">Net Take-Home Pay:</td>
-                  <td style="padding: 10px; font-weight: bold; text-align: right; color: #059669; font-size: 16px;">₹${Number(record.netSalary || record.net || 0).toLocaleString("en-IN")}</td>
-                </tr>
-              </table>
-              <p>Attached is your formal PDF payslip with complete itemized breakdown of earnings, deductions, and attendance records.</p>
-            </div>
-          `,
-          attachments: [
-            {
-              filename: `Payslip_${record.month.replace(/\s+/g, "_")}.pdf`,
-              content: pdfBuffer,
-            },
-          ],
-        });
-
-        record.payslipSentAt = new Date();
-        await record.save();
+        await emailPayslip(record, tenant, byId.get(String(record.employeeId)));
         sentCount++;
-      } catch (e) {
-        console.warn(`Failed to email payslip to ${recipientEmail}:`, e.message);
-        failedCount++;
+      } catch (error) {
+        failure = error;
+        if (error instanceof MailError && !["ADDRESS", "DELIVERY"].includes(error.code)) break;
       }
     }
-
-    return res.status(200).json({
-      success: true,
-      message: `Bulk payslips sent: ${sentCount} succeeded, ${failedCount} skipped/failed.`,
-      sentCount,
-      failedCount,
+    const failedCount = records.length - sentCount;
+    const detail = failure instanceof MailError ? failure.message : "";
+    return res.status(sentCount ? 200 : 503).json({
+      success: sentCount > 0, sentCount, failedCount,
+      message: `Mail server accepted ${sentCount} payslips. ${failedCount} skipped or unconfirmed. ${detail}`.trim(),
     });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+  } catch (error) {
+    return mailFailure(res, error);
   }
 });
 
@@ -586,10 +501,11 @@ router.get("/", async (req, res) => {
 
     if (isEmployeeUser(req)) {
       const identity = await getEmployeeIdentity(req);
+      filter.status = { $in: ["Approved", "Paid"] };
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.email ? [{ employeeEmail: identity.email }] : []),
-        ...(identity.name ? [{ employee: identity.name }] : []),
+        ...(identity.email ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }] : []),
+
       ];
     } else if (req.query.employeeId) {
       filter.employeeId = req.query.employeeId;

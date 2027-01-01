@@ -1,34 +1,10 @@
+import { notify } from "@/utils/notice";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  BadgeCheck,
-  CheckCircle,
-  Clock,
-  Download,
-  IndianRupee,
-  Plus,
-  Users,
-  Settings,
-  Calculator,
-  Send,
-  Eye,
-  AlertCircle,
-  ChevronDown,
-  FileText,
-  Percent,
-  Calendar,
-  Briefcase,
-  X,
-  Edit2,
-  Lock,
-  MailCheck,
-  ShieldAlert,
-  Loader2,
-  RefreshCw,
-  Printer,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle, Clock, Download, IndianRupee, Plus, Users, Calculator, Send, Eye, AlertCircle, Percent, Calendar, Briefcase, X, Edit2, Lock, Loader2, Printer, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchEmployees } from "@/api/employees.api";
 import {
@@ -62,7 +38,7 @@ const generateMonthOptions = () => {
 };
 
 export default function Payroll() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [activeTab, setActiveTab] = useState("RUNS"); // RUNS, RULES, LEAVE_POLICY
   const [payroll, setPayroll] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -120,9 +96,7 @@ export default function Payroll() {
     }
   }, [token, selectedMonth]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   // Run Backend Calculation Engine
   const handleCalculatePayroll = async () => {
@@ -208,7 +182,7 @@ export default function Payroll() {
     setSuccessMsg("");
     try {
       const res = await sendPayslipEmail(record._id, token);
-      setSuccessMsg(res.message || "Payslip successfully delivered via email.");
+      setSuccessMsg(res.message || "Mail server accepted the payslip.");
       await loadData();
     } catch (err) {
       setError(err.message || "Failed to send payslip email.");
@@ -219,13 +193,14 @@ export default function Payroll() {
 
   // Bulk Email Payslips for entire month
   const handleBulkEmailPayslips = async () => {
-    if (!window.confirm(`Are you sure you want to email payslips to ALL employees for ${selectedMonth}?`)) return;
+    if (!window.confirm(`Email all approved and paid payslips, including previously emailed ones, for ${selectedMonth}?`)) return;
     setActionLoading(true);
     setError("");
     setSuccessMsg("");
     try {
       const res = await sendAllPayslips(selectedMonth, token);
-      setSuccessMsg(res.message || `Dispatched payslips for ${selectedMonth}!`);
+      if (res.failedCount) setError(res.message);
+      else setSuccessMsg(res.message);
       await loadData();
     } catch (err) {
       setError(err.message || "Failed to bulk send payslips.");
@@ -233,7 +208,6 @@ export default function Payroll() {
       setActionLoading(false);
     }
   };
-
 
   // Download PDF
   const handleDownloadPdf = async (record) => {
@@ -244,7 +218,7 @@ export default function Payroll() {
         token
       );
     } catch (err) {
-      alert(err.message || "Failed to download payslip PDF");
+      notify(err.message || "Failed to download payslip PDF");
     }
   };
 
@@ -353,7 +327,6 @@ export default function Payroll() {
   const paidCount = filteredRecords.filter((p) => p.status === "Paid").length;
   const approvedCount = filteredRecords.filter((p) => p.status === "Approved").length;
   const calculatedCount = filteredRecords.filter((p) => p.status === "Calculated" || p.status === "Reviewed").length;
-  const pendingCount = filteredRecords.filter((p) => p.status === "Draft" || p.status === "Pending").length;
 
   // Export CSV
   const exportCSV = () => {
@@ -540,10 +513,10 @@ export default function Payroll() {
                 onClick={handleBulkEmailPayslips}
                 disabled={!filteredRecords.length || actionLoading}
                 className="flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs font-semibold text-sky-400 hover:bg-sky-500/20 disabled:opacity-50 transition"
-                title="Email PDF payslips to all employees for this month"
+                title="Email approved and paid payslips for this month"
               >
                 <Send size={15} />
-                Email All Payslips
+                Email Final Payslips
               </button>
 
               <button
@@ -556,7 +529,6 @@ export default function Payroll() {
               </button>
             </div>
           </div>
-
 
           {/* Stats KPIs */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -687,7 +659,7 @@ export default function Payroll() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {filteredRecords.map((r) => {
+                    <PagedRows rows={filteredRecords}>{(r) => {
                       const isLocked = r.status === "Approved" || r.status === "Paid";
                       return (
                         <tr key={r._id} className="transition hover:bg-slate-800/40">
@@ -837,7 +809,7 @@ export default function Payroll() {
                           </td>
                         </tr>
                       );
-                    })}
+                    }}</PagedRows>
                   </tbody>
                 </table>
               </div>

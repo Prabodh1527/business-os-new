@@ -1,6 +1,8 @@
+import Appointment from "../models/appointment.model.js";
+import Customer from "../models/customer.model.js";
 import express from "express";
-import mongoose from "mongoose";
-import nodemailer from "nodemailer";
+import { saveWithStock, validateLines } from "../services/invoiceStock.js";
+import { mail, mailFailure, escapeHtml } from "../services/mail.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
 import Invoice from "../models/invoice.model.js";
@@ -8,7 +10,7 @@ import Inventory from "../models/inventory.model.js";
 import Tenant from "../models/Tenant.js";
 import { generateInvoicePdfBuffer } from "../utils/invoicePdf.js";
 import { recordAuditLog } from "../utils/auditLogger.js";
-import { notifyInvoiceEvent, notifyInventoryAlert } from "../services/telegramNotifier.service.js";
+import { notifyInvoiceEvent } from "../services/telegramNotifier.service.js";
 
 const router = express.Router();
 
@@ -18,24 +20,9 @@ router.use(protect, attachTenantDB);
 // ==========================================
 // EMAIL HELPERS
 // ==========================================
-const createTransporter = () => {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-};
-
 const sendPaymentReceiptEmail = async (invoice, paymentAmount) => {
-  if (!invoice.customer?.email || !process.env.SMTP_USER || !process.env.SMTP_PASS) return;
-
+  if (!invoice.customer?.email || !mail.configured()) return;
   try {
-    const transporter = createTransporter();
-    if (!transporter) return;
-
     const isFullyPaid = invoice.status === "PAID";
     const emailSubject = isFullyPaid
       ? `Payment Received - Invoice #${invoice.invoiceNumber} Fully Paid`
@@ -46,25 +33,24 @@ const sendPaymentReceiptEmail = async (invoice, paymentAmount) => {
         <div style="max-width: 550px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 30px;">
           <h2 style="color: #4F46E5; margin: 0 0 5px 0;">BUSINESS OS</h2>
           <h3 style="margin: 0 0 20px 0; color: #1e293b;">Payment Confirmation Receipt</h3>
-          <p>Dear <strong>${invoice.customer.name}</strong>,</p>
-          <p>We received a payment of <strong>₹${paymentAmount.toLocaleString("en-IN")}</strong> for Invoice <strong>#${invoice.invoiceNumber}</strong>.</p>
+          <p>Dear <strong>${escapeHtml(invoice.customer.name)}</strong>,</p>
+          <p>We received a payment of <strong>₹${paymentAmount.toLocaleString("en-IN")}</strong> for Invoice <strong>#${escapeHtml(invoice.invoiceNumber)}</strong>.</p>
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; background-color: #f8fafc; border-radius: 6px; font-size: 14px;">
-            <tr><td style="padding: 12px 16px;">Grand Total:</td><td style="padding: 12px 16px; text-align: right;">₹${invoice.grandTotal.toLocaleString("en-IN")}</td></tr>
+            <tr><td style="padding: 12px 16px;">Grand Total:</td><td style="padding: 12px 16px; text-align: right;">₹${escapeHtml(invoice.grandTotal.toLocaleString("en-IN"))}</td></tr>
             <tr><td style="padding: 12px 16px;">Payment Made Now:</td><td style="padding: 12px 16px; text-align: right; color: #10B981; font-weight: bold;">₹${paymentAmount.toLocaleString("en-IN")}</td></tr>
-            <tr><td style="padding: 12px 16px;">Remaining Balance:</td><td style="padding: 12px 16px; text-align: right; color: ${isFullyPaid ? "#10B981" : "#dc2626"}; font-weight: bold;">₹${invoice.balanceDue.toLocaleString("en-IN")}</td></tr>
+            <tr><td style="padding: 12px 16px;">Remaining Balance:</td><td style="padding: 12px 16px; text-align: right; color: ${isFullyPaid ? "#10B981" : "#dc2626"}; font-weight: bold;">₹${escapeHtml(invoice.balanceDue.toLocaleString("en-IN"))}</td></tr>
           </table>
         </div>
       </div>
     `;
 
-    await transporter.sendMail({
-      from: `"Business OS" <${process.env.SMTP_USER}>`,
+    await mail.send({
       to: invoice.customer.email,
       subject: emailSubject,
       html: htmlContent,
     });
   } catch (mailErr) {
-    console.error("⚠️ Email receipt error:", mailErr.message);
+    console.warn("Payment saved. Receipt email unconfirmed.");
   }
 };
 
@@ -102,7 +88,7 @@ router.get("/", async (req, res) => {
     });
   } catch (error) {
     console.error("❌ Error fetching invoices:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -124,7 +110,7 @@ router.get("/:id", async (req, res) => {
       data: invoice,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -146,6 +132,22 @@ router.post("/", async (req, res) => {
       notes,
     } = req.body;
 
+    const sourceAppointment = req.body.sourceAppointment;
+    let customerId = req.body.customerId;
+    if (sourceAppointment) {
+      const booking = typeof sourceAppointment === "string" && /^[a-f0-9]{24}$/i.test(sourceAppointment) &&
+        await Appointment.findOne({_id:sourceAppointment, tenantId:req.tenantId, status:"COMPLETED"}).lean();
+      if (!booking || booking.paymentStatus !== "PENDING") {
+        return res.status(400).json({success:false,message:"Choose a completed, unpaid appointment from this workspace."});
+      }
+      if (await Invoice.exists({tenantId:req.tenantId,sourceAppointment})) {
+        return res.status(409).json({success:false,message:"An invoice already exists for that appointment."});
+      }
+      customerId = booking.customerId;
+      if (customer?.name !== booking.customer.name) return res.status(400).json({success:false,message:"The customer must match the appointment."});
+    } else if (customerId && !await Customer.exists({_id:customerId,tenantId:req.tenantId})) {
+      return res.status(400).json({success:false,message:"Select a customer from this workspace."});
+    }
     const customerName = typeof customer === "string" ? customer : customer?.name;
 
     if (!customerName || !items || items.length === 0) {
@@ -155,6 +157,7 @@ router.post("/", async (req, res) => {
       });
     }
 
+    validateLines(items, discountTotal);
     const customerObj = typeof customer === "string" ? { name: customer } : customer;
 
     let subtotal = 0;
@@ -179,7 +182,8 @@ router.post("/", async (req, res) => {
     const randomSuffix = Math.floor(10000000 + Math.random() * 90000000);
     const invoiceNumber = `INV-${randomSuffix}`;
 
-    const newInvoice = await Invoice.create({
+    const newInvoice = new Invoice({
+      sourceAppointment, customerId,
       tenantId: req.tenantId,
       userId: req.user?._id,
       invoiceNumber,
@@ -194,43 +198,13 @@ router.post("/", async (req, res) => {
       balanceDue: grandTotal,
       currency,
       paymentMethod: paymentMethod || "PENDING",
-      upiId: upiId || "merchant@upi",
+      upiId: upiId || "",
       dueDate: dueDate || null,
       notes: notes || "",
       status: "PENDING",
     });
 
-    // Auto-deduct stock for items tied to inventory
-    for (const item of items) {
-      const targetId = item._id || item.inventoryId || item.id;
-      const targetSku = item.sku;
-
-      let searchFilter = { tenantId: req.tenantId };
-      if (targetId && mongoose.Types.ObjectId.isValid(targetId)) {
-        searchFilter._id = targetId;
-      } else if (targetSku) {
-        searchFilter.sku = targetSku;
-      } else if (item.name) {
-        searchFilter.name = item.name;
-      }
-
-      if (searchFilter._id || searchFilter.sku || searchFilter.name) {
-        const qtyToDeduct = Number(item.quantity) || 1;
-        const updatedStockItem = await Inventory.findOneAndUpdate(
-          searchFilter,
-          { $inc: { quantity: -qtyToDeduct, stockQuantity: -qtyToDeduct } },
-          { new: true }
-        );
-
-        if (updatedStockItem && (updatedStockItem.quantity <= (updatedStockItem.minStockThreshold || 5))) {
-          notifyInventoryAlert({
-            tenantId: req.tenantId,
-            item: updatedStockItem,
-            eventType: "LOW_STOCK",
-          }).catch(() => {});
-        }
-      }
-    }
+    await saveWithStock(newInvoice, []);
 
     // Trigger Telegram invoice notification
     notifyInvoiceEvent({
@@ -246,8 +220,8 @@ router.post("/", async (req, res) => {
       data: newInvoice,
     });
   } catch (error) {
-    console.error("❌ Invoice Creation Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    if (error.code === 11000) return res.status(409).json({success:false,message:"Invoice already exists. Refresh Billing."});
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -267,13 +241,13 @@ const recordPayment = async (req, res, targetId, amount) => {
     return res.status(404).json({ success: false, message: "Invoice not found" });
   }
 
-  const newAmountPaid = (Number(invoice.amountPaid) || 0) + paymentAmount;
-  const newBalanceDue = Math.max(0, Number(invoice.grandTotal) - newAmountPaid);
-
-  invoice.amountPaid = newAmountPaid;
-  invoice.balanceDue = newBalanceDue;
-  invoice.status = newBalanceDue === 0 ? "PAID" : "PARTIAL";
-
+  const cents = Math.round(paymentAmount * 100);
+  if (!Number.isSafeInteger(cents) || cents < 1 || Math.abs(paymentAmount * 100 - cents) > 1e-6 ||
+      cents > Math.round(invoice.balanceDue * 100) || ["CANCELLED", "REFUNDED"].includes(invoice.status)) {
+    return res.status(400).json({ success: false, message: "Enter an amount up to the outstanding balance with at most two decimal places." });
+  }
+  invoice.payments.push({ amount: cents / 100, method: req.body.paymentMethod || invoice.paymentMethod || "Other" });
+  invoice.amountPaid = (Math.round(invoice.amountPaid * 100) + cents) / 100;
   await invoice.save();
   await sendPaymentReceiptEmail(invoice, paymentAmount);
 
@@ -297,7 +271,7 @@ router.post("/:id/payment", async (req, res) => {
   try {
     return await recordPayment(req, res, req.params.id, req.body.amount);
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -310,7 +284,7 @@ router.post("/payment", async (req, res) => {
     }
     return await recordPayment(req, res, targetId, amount);
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -327,6 +301,11 @@ router.patch("/:id/status", async (req, res) => {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }
 
+    if (!["PENDING", "PAID", "CANCELLED"].includes(status) || (invoice.amountPaid > 0 && status !== "PAID")) {
+      return res.status(400).json({ success: false, message: "Recorded payments cannot be reversed by changing the invoice status." });
+    }
+    const previous = invoice.stockReleased ? [] : invoice.items.toObject();
+    let difference = 0;
     const previousStatus = invoice.status;
     invoice.status = status;
 
@@ -336,16 +315,18 @@ router.patch("/:id/status", async (req, res) => {
       invoice.amountPaid = invoice.grandTotal;
 
       if (previousStatus !== "PAID" && paymentDifference > 0) {
-        await sendPaymentReceiptEmail(invoice, paymentDifference);
+        difference = Math.round(paymentDifference * 100) / 100;
+        invoice.payments.push({ amount: difference, method: invoice.paymentMethod || "Other" });
       }
     } else if (status === "PENDING") {
       invoice.balanceDue = invoice.grandTotal;
       invoice.amountPaid = 0;
     }
 
-    await invoice.save();
+    await saveWithStock(invoice, previous);
 
-    if (status === "PAID") {
+    if (difference > 0) {
+      await sendPaymentReceiptEmail(invoice, difference);
       notifyInvoiceEvent({
         tenantId: req.tenantId,
         invoice,
@@ -360,7 +341,7 @@ router.patch("/:id/status", async (req, res) => {
       data: invoice,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -391,17 +372,29 @@ const handleUpdateInvoice = async (req, res) => {
     } = req.body;
 
     if (customer) {
+      const name = typeof customer === "string" ? customer : customer.name;
+      if (invoice.sourceAppointment && invoice.customer.name !== name) {
+        return res.status(409).json({success:false,message:"The customer on a linked appointment cannot be changed."});
+      }
+      if (!invoice.sourceAppointment && req.body.customerId) {
+        if (!await Customer.exists({_id:req.body.customerId,tenantId:req.tenantId})) {
+          return res.status(400).json({success:false,message:"Choose a customer in this workspace."});
+        }
+        invoice.customerId = req.body.customerId;
+      } else if (!invoice.sourceAppointment && invoice.customer.name !== name) invoice.customerId = undefined;
       invoice.customer = typeof customer === "string" ? { name: customer } : customer;
     }
     if (businessType) invoice.businessType = businessType;
     if (paymentMethod) invoice.paymentMethod = paymentMethod;
-    if (upiId) invoice.upiId = upiId;
+    if (upiId !== undefined) invoice.upiId = upiId;
     if (dueDate !== undefined) invoice.dueDate = dueDate || null;
     if (notes !== undefined) invoice.notes = notes;
     if (terms !== undefined) invoice.terms = terms;
     if (currency) invoice.currency = currency;
 
-    if (items && Array.isArray(items) && items.length > 0) {
+    const previous = invoice.stockReleased ? [] : invoice.items.toObject();
+    if (items !== undefined) {
+      validateLines(items, discountTotal);
       let subtotal = 0;
       let taxTotal = 0;
 
@@ -435,7 +428,10 @@ const handleUpdateInvoice = async (req, res) => {
       invoice.status = status;
     }
 
-    await invoice.save();
+    if (invoice.amountPaid > 0 && ["CANCELLED", "REFUNDED"].includes(invoice.status)) {
+      return res.status(400).json({ success: false, message: "This invoice has payments." });
+    }
+    await saveWithStock(invoice, previous);
 
     recordAuditLog({
       tenantId: req.tenantId,
@@ -503,32 +499,24 @@ router.post("/:id/send", async (req, res) => {
       return res.status(400).json({ success: false, message: "Customer email address is required to send invoice." });
     }
 
-    const transporter = createTransporter();
-    if (!transporter) {
-      return res.status(400).json({
-        success: false,
-        message: "SMTP configuration is missing. Configure SMTP_USER and SMTP_PASS.",
-      });
-    }
-
     const tenant = (await Tenant.findOne({ _id: req.tenantId })) || (await Tenant.findOne({ ownerId: req.user?._id }));
     const pdfBuffer = await generateInvoicePdfBuffer(invoice, tenant);
 
-    await transporter.sendMail({
-      from: `"${tenant?.companyName || "Business OS"}" <${process.env.SMTP_USER}>`,
+    await mail.send({
+      senderName: tenant?.companyName || "Business OS",
       to: recipientEmail,
       subject: `Invoice #${invoice.invoiceNumber} from ${tenant?.companyName || "Business OS"}`,
       html: `
         <div style="font-family: Arial, sans-serif; background-color: #f8fafc; padding: 25px;">
           <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 28px;">
-            <h2 style="color: #4f46e5; margin: 0 0 8px 0;">${tenant?.companyName || "Business OS"}</h2>
-            <h3 style="margin: 0 0 16px 0; color: #1e293b;">Invoice #${invoice.invoiceNumber}</h3>
-            <p>Dear <strong>${invoice.customer?.name || "Valued Client"}</strong>,</p>
+            <h2 style="color: #4f46e5; margin: 0 0 8px 0;">${escapeHtml(tenant?.companyName || "Business OS")}</h2>
+            <h3 style="margin: 0 0 16px 0; color: #1e293b;">Invoice #${escapeHtml(invoice.invoiceNumber)}</h3>
+            <p>Dear <strong>${escapeHtml(invoice.customer?.name || "Valued Client")}</strong>,</p>
             <p>Please find attached the official tax invoice for your recent transaction.</p>
             <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: #f8fafc; border-radius: 8px; font-size: 14px;">
               <tr><td style="padding: 10px 14px; color: #64748b;">Grand Total:</td><td style="padding: 10px 14px; text-align: right; font-weight: bold;">₹${Number(invoice.grandTotal || 0).toLocaleString("en-IN")}</td></tr>
               <tr><td style="padding: 10px 14px; color: #64748b;">Amount Paid:</td><td style="padding: 10px 14px; text-align: right; color: #10b981; font-weight: bold;">₹${Number(invoice.amountPaid || 0).toLocaleString("en-IN")}</td></tr>
-              <tr><td style="padding: 10px 14px; color: #64748b;">Balance Due:</td><td style="padding: 10px 14px; text-align: right; color: ${invoice.balanceDue > 0 ? "#dc2626" : "#10b981"}; font-weight: bold;">₹${Number(invoice.balanceDue || 0).toLocaleString("en-IN")}</td></tr>
+              <tr><td style="padding: 10px 14px; color: #64748b;">Balance Due:</td><td style="padding: 10px 14px; text-align: right; color: ${escapeHtml(invoice.balanceDue > 0 ? "#dc2626" : "#10b981")}; font-weight: bold;">₹${Number(invoice.balanceDue || 0).toLocaleString("en-IN")}</td></tr>
             </table>
             <p style="font-size: 13px; color: #64748b;">The complete itemized invoice PDF has been attached to this email.</p>
           </div>
@@ -553,11 +541,10 @@ router.post("/:id/send", async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Invoice #${invoice.invoiceNumber} successfully emailed to ${recipientEmail}`,
+      message: `Mail server accepted invoice #${invoice.invoiceNumber} for ${recipientEmail}.`,
     });
   } catch (err) {
-    console.error("❌ Email invoice error:", err);
-    return res.status(500).json({ success: false, message: err.message });
+    return mailFailure(res, err);
   }
 });
 
@@ -567,7 +554,7 @@ router.post("/:id/send", async (req, res) => {
 // ==========================================
 router.delete("/:id", async (req, res) => {
   try {
-    const deletedInvoice = await Invoice.findOneAndDelete({
+    const deletedInvoice = await Invoice.findOne({
       _id: req.params.id,
       tenantId: req.tenantId,
     });
@@ -576,6 +563,7 @@ router.delete("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }
 
+    await saveWithStock(deletedInvoice, deletedInvoice.stockReleased ? [] : deletedInvoice.items, true);
     recordAuditLog({
       tenantId: req.tenantId,
       user: req.user,
@@ -590,7 +578,7 @@ router.delete("/:id", async (req, res) => {
       message: "Invoice deleted successfully",
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 

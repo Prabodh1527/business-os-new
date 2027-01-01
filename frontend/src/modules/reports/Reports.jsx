@@ -1,21 +1,7 @@
-import { useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  IndianRupee,
-  TrendingUp,
-  Users,
-  Package,
-  CalendarDays,
-  ArrowRight,
-  FileText,
-  BarChart3,
-  Receipt,
-  Download,
-  Wallet,
-  ShieldCheck,
-  AlertTriangle,
-  RefreshCw,
-} from 'lucide-react';
+import { IndianRupee, TrendingUp, Users, Package, ArrowRight, BarChart3, Receipt, Download, Wallet, RefreshCw } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -49,9 +35,7 @@ export default function Reports() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   // Export full report as CSV
   const handleExportCSV = () => {
@@ -72,6 +56,7 @@ export default function Reports() {
       ['Items Requiring Reorder', data.inventory?.lowStockCount || 0],
       ['Registered Customer Accounts', data.customers?.totalCustomers || 0],
       ['Active Workforce Members', data.employees?.activeCount || 0],
+      ['Paid Payroll', data.employees?.payrollPaid || 0],
       ['Monthly Payroll Commitment', `₹${data.employees?.totalPayroll || 0}`],
       ['Customer Appointment Bookings', data.appointments?.totalAppointments || 0],
       [],
@@ -97,8 +82,8 @@ export default function Reports() {
 
   const revenue = data?.revenue?.totalRevenue || 0;
   const expenses = data?.expenses?.totalExpenses || 0;
-  const netProfit = data?.financials?.netProfit || Math.max(0, revenue - expenses);
-  const profitMargin = data?.financials?.profitMargin || (revenue > 0 ? Math.round((netProfit / revenue) * 100) : 0);
+  const netProfit = data?.financials?.netProfit ?? (revenue - expenses);
+  const profitMargin = data?.financials?.profitMargin ?? (revenue > 0 ? Math.round((netProfit / revenue) * 100) : 0);
 
   const stats = [
     {
@@ -118,7 +103,7 @@ export default function Reports() {
     {
       title: 'Net Profit',
       value: `₹${Number(netProfit).toLocaleString('en-IN')}`,
-      subtitle: `${profitMargin}% margin`,
+      subtitle: `${profitMargin}% margin after paid payroll`,
       icon: TrendingUp,
       color: netProfit >= 0 ? 'bg-indigo-500/10 text-indigo-400' : 'bg-amber-500/10 text-amber-400',
     },
@@ -248,7 +233,7 @@ export default function Reports() {
         <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-white">Monthly Revenue vs. Operating Expenses</h2>
+              <h2 className="text-base font-bold text-white">Monthly receipts vs. paid expenses and payroll</h2>
               <p className="text-xs text-slate-400">P&amp;L performance across billing periods</p>
             </div>
             <span className="rounded-lg bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-400 border border-indigo-500/20">

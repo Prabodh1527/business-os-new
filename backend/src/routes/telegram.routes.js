@@ -24,6 +24,10 @@ const router = express.Router();
  */
 router.post("/webhook/:tenantId", async (req, res) => {
   try {
+    if (!process.env.TELEGRAM_WEBHOOK_SECRET ||
+        req.get("X-Telegram-Bot-Api-Secret-Token") !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+      return res.sendStatus(403);
+    }
     const { tenantId } = req.params;
     const tenant = await Tenant.findOne({ _id: tenantId });
     const botToken = tenant?.telegramConfig?.botToken || process.env.TELEGRAM_BOT_TOKEN;
@@ -34,12 +38,12 @@ router.post("/webhook/:tenantId", async (req, res) => {
 
     // Process update asynchronously
     handleTelegramUpdate(botToken, tenantId, req.body).catch((err) =>
-      console.error("Webhook processing error:", err)
+      console.error("Webhook processing error.")
     );
 
     return res.status(200).json({ ok: true });
   } catch (error) {
-    return res.status(200).json({ ok: false, error: error.message });
+    return res.status(200).json({ ok: false, error: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -56,6 +60,12 @@ router.get("/status", async (req, res) => {
     const envBotToken = process.env.TELEGRAM_BOT_TOKEN || "";
 
     const storedConfig = tenant?.telegramConfig || {};
+    if (req.user.role === "EMPLOYEE") {
+      return res.json({ success: true, data: {
+        connected: Boolean(storedConfig.connected),
+        botUsername: storedConfig.botUsername || "",
+      } });
+    }
     const effectiveToken = storedConfig.botToken || envBotToken;
 
     let botDetails = null;
@@ -92,7 +102,7 @@ router.get("/status", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -126,7 +136,7 @@ router.post("/test", async (req, res) => {
       bot: verification.bot,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -161,14 +171,26 @@ router.post("/connect", async (req, res) => {
       return res.status(404).json({ success: false, message: "Tenant record not found." });
     }
 
-    // Update tenant configuration while preserving existing preferences
-    tenant.telegramConfig = {
-      ...(tenant.telegramConfig || {}),
-      botToken: token,
-      botUsername: verification.bot.username,
-      connected: true,
-      connectedAt: new Date(),
-    };
+    // Update tenant configuration cleanly while preserving existing preferences
+    if (!tenant.telegramConfig) {
+      tenant.telegramConfig = {};
+    }
+    tenant.telegramConfig.botToken = token;
+    tenant.telegramConfig.botUsername = verification.bot.username;
+    tenant.telegramConfig.connected = true;
+    tenant.telegramConfig.connectedAt = new Date();
+    if (!tenant.telegramConfig.notificationPreferences) {
+      tenant.telegramConfig.notificationPreferences = {
+        appointments: true,
+        invoices: true,
+        tasks: true,
+        leaves: true,
+        inventory: true,
+        purchaseOrders: true,
+        dailySummary: true,
+        dailySummaryTime: "09:00",
+      };
+    }
     await tenant.save();
 
     // Start live long-polling for real-time messages
@@ -192,7 +214,7 @@ router.post("/connect", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -212,6 +234,9 @@ router.post("/disconnect", async (req, res) => {
       stopTelegramBotPolling(currentToken);
     }
 
+    if (!tenant.telegramConfig) {
+      tenant.telegramConfig = {};
+    }
     tenant.telegramConfig.connected = false;
     tenant.telegramConfig.connectedAt = null;
     await tenant.save();
@@ -230,7 +255,7 @@ router.post("/disconnect", async (req, res) => {
       data: { connected: false },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -260,7 +285,7 @@ router.get("/preferences", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -286,10 +311,21 @@ router.put("/preferences", async (req, res) => {
     }
 
     if (notificationPreferences && typeof notificationPreferences === "object") {
-      tenant.telegramConfig.notificationPreferences = {
-        ...tenant.telegramConfig.notificationPreferences,
-        ...notificationPreferences,
-      };
+      if (!tenant.telegramConfig.notificationPreferences) {
+        tenant.telegramConfig.notificationPreferences = {
+          appointments: true,
+          invoices: true,
+          tasks: true,
+          leaves: true,
+          inventory: true,
+          purchaseOrders: true,
+          dailySummary: true,
+          dailySummaryTime: "09:00",
+        };
+      }
+      Object.keys(notificationPreferences).forEach((key) => {
+        tenant.telegramConfig.notificationPreferences[key] = notificationPreferences[key];
+      });
     }
 
     await tenant.save();
@@ -311,7 +347,7 @@ router.put("/preferences", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -329,7 +365,7 @@ router.post("/link-token", async (req, res) => {
       message: `Linking code generated: ${result.code}. Valid for 15 minutes.`,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -355,7 +391,7 @@ router.get("/account", async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -373,7 +409,7 @@ router.post("/unlink", async (req, res) => {
       data: { linked: false },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -393,7 +429,7 @@ router.get("/logs", async (req, res) => {
       data: logs,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 
@@ -410,7 +446,7 @@ router.post("/send-summary-now", async (req, res) => {
       message: "Daily Executive Summary dispatched to authorized administrator(s)!",
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "The messaging request failed. Check the integration settings and try again." });
   }
 });
 

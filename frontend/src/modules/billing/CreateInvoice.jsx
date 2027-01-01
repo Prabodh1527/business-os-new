@@ -1,15 +1,7 @@
-import React, { useState, useEffect, useMemo } from "react";
+import CustomerPicker from "@/components/common/CustomerPicker";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  Receipt,
-  Plus,
-  Trash2,
-  Calendar,
-  CreditCard,
-  QrCode,
-  FileText,
-} from "lucide-react";
+import { ArrowLeft, Receipt, Plus, Trash2, Calendar, FileText } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { createInvoice, updateInvoice, fetchInvoiceById } from "@/api/billing.api";
 import { fetchInventory } from "@/api/inventory.api";
@@ -29,8 +21,8 @@ export default function CreateInvoice() {
 
   const [businessType, setBusinessType] = useState("SERVICE");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
-  const [upiId, setUpiId] = useState("merchant@upi");
-  const [dueDate, setDueDate] = useState(
+  const [upiId, setUpiId] = useState("");
+  const [dueDate, setDueDate] = useState(() =>
     new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   );
   const [notes, setNotes] = useState("");
@@ -40,8 +32,9 @@ export default function CreateInvoice() {
     { catalogId: "", name: "", quantity: 1, unitPrice: 0, taxRate: 0 },
   ]);
 
+  const [customers, setCustomers] = useState([]);
   const [catalog, setCatalog] = useState([]);
-  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [, setLoadingCatalog] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,11 +44,13 @@ export default function CreateInvoice() {
     { name: "Cash", code: "CASH" },
     { name: "Bank Transfer", code: "BANK_TRANSFER" },
   ]);
-  const [taxMasters, setTaxMasters] = useState([0, 5, 12, 18, 28]);
+  const [taxMasters, setTaxMasters] = useState([0]);
 
   // Load Payment Methods and Tax Masters
   useEffect(() => {
     if (!token) return;
+    API.get("/customers").then(({ data }) => setCustomers(data.customers || data.data || []))
+      .catch(() => setError("Customer suggestions are unavailable. Enter customer details manually."));
     const loadMasters = async () => {
       try {
         const [pmRes, taxRes] = await Promise.all([
@@ -64,13 +59,14 @@ export default function CreateInvoice() {
         ]);
         if (pmRes.data?.masters?.length > 0) {
           setPaymentMethodsList(pmRes.data.masters);
+          if (!editId) setPaymentMethod(pmRes.data.masters[0].name);
         }
         if (taxRes.data?.masters?.length > 0) {
           const rates = taxRes.data.masters.map((m) => {
-            if (m.value !== null && m.value !== undefined && !isNaN(Number(m.value))) {
+            if (m.value !== "" && m.value !== null && m.value !== undefined && !isNaN(Number(m.value))) {
               return Number(m.value);
             }
-            const match = m.name?.match(/\d+/);
+            const match = m.name?.match(/\d+(?:\.\d+)?/);
             return match ? Number(match[0]) : 0;
           });
           setTaxMasters([...new Set(rates)].sort((a, b) => a - b));
@@ -80,7 +76,7 @@ export default function CreateInvoice() {
       }
     };
     loadMasters();
-  }, [token]);
+  }, [token, editId]);
 
   // Load Invoice if in Edit Mode
   useEffect(() => {
@@ -91,7 +87,7 @@ export default function CreateInvoice() {
         const inv = res.invoice || res.data || res;
         if (inv) {
           setCustomer({
-            name: inv.customer?.name || "",
+            name: inv.customer?.name || "", customerId:inv.customerId, linked:!!inv.sourceAppointment,
             email: inv.customer?.email || "",
             phone: inv.customer?.phone || "",
           });
@@ -106,7 +102,7 @@ export default function CreateInvoice() {
           if (Array.isArray(inv.items) && inv.items.length > 0) {
             setItems(
               inv.items.map((i) => ({
-                catalogId: i.inventoryId || i._id || "",
+                catalogId: i.inventoryId || "",
                 name: i.name || i.description || "",
                 quantity: Number(i.quantity) || 1,
                 unitPrice: Number(i.unitPrice) || 0,
@@ -143,9 +139,30 @@ export default function CreateInvoice() {
     loadCatalog();
   }, [token]);
 
-  const handleCustomerChange = (e) => {
-    setCustomer({ ...customer, [e.target.name]: e.target.value });
-  };
+  const appointmentId = editId ? null : searchParams.get("appointment");
+  const crmId = editId ? null : searchParams.get("customer");
+  const [sourceReady,setSourceReady] = useState(!appointmentId && !crmId);
+  useEffect(() => {
+    if (!appointmentId && !crmId) return;
+    const controller = new AbortController();
+    API.get(appointmentId ? "/appointments/"+appointmentId : "/customers/"+crmId, {signal:controller.signal})
+      .then(({data})=>{
+        const record=data.data;
+        const person=appointmentId ? record.customer : record;
+        setCustomer({name:person.name, email:person.email || "", phone:person.phone || "", customerId:appointmentId ? record.customerId : record._id});
+        if (appointmentId) {
+          if (record.status!=="COMPLETED" || record.paymentStatus!=="PENDING" || record.invoiceNumber) {
+            setError("This appointment is unavailable for billing. Check its status and existing invoices.");
+            return;
+          }
+          setItems([{catalogId:"", name:record.service, quantity:1, unitPrice:record.amount, taxRate:0}]);
+          setNotes("Appointment " + record.appointmentId + " · " + record.date);
+        }
+        setSourceReady(true);
+      }).catch(()=>{if (!controller.signal.aborted) setError("Unable to load the selected record. Return to the directory and try again.");});
+    return ()=>controller.abort();
+  }, [appointmentId, crmId]);
+  const handleCustomerChange = e => setCustomer({...customer,[e.target.name]:e.target.value});
 
   const handleCatalogSelect = (index, selectedId) => {
     const selectedProd = catalog.find((p) => (p._id || p.id) === selectedId);
@@ -220,12 +237,15 @@ export default function CreateInvoice() {
       return;
     }
 
+    if (!sourceReady) return;
+    if (Number(discountTotal) > totals.subtotal + totals.taxTotal) return setError("Discount exceeds the invoice total.");
     setSubmitting(true);
     setError("");
 
     try {
       const payload = {
         customer,
+        customerId:customer.customerId, sourceAppointment:appointmentId || undefined,
         businessType,
         paymentMethod,
         upiId,
@@ -234,7 +254,7 @@ export default function CreateInvoice() {
         discountTotal: Number(discountTotal) || 0,
         items: items.map((item) => ({
           inventoryId: item.catalogId || undefined,
-          _id: item.catalogId || undefined,
+          itemType: item.catalogId ? "PRODUCT" : businessType === "SERVICE" ? "SERVICE" : businessType === "SUBSCRIPTION" ? "SUBSCRIPTION" : "PRODUCT",
           name: item.name,
           description: item.name,
           quantity: Number(item.quantity) || 1,
@@ -295,16 +315,9 @@ export default function CreateInvoice() {
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <label className="mb-2 block text-xs text-slate-400">
-                Customer Name <span className="text-rose-400">*</span>
-              </label>
-              <input
-                name="name"
-                value={customer.name}
-                onChange={handleCustomerChange}
-                placeholder="e.g. Dipti Sharma"
-                required
-                className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-white outline-none focus:border-indigo-500 text-sm"
-              />
+                Customer Name *</label>
+              <CustomerPicker customers={customers} name="name" value={customer.name} readOnly={!!appointmentId || customer.linked}
+                onPick={row=>setCustomer({name:row.name,customerId:row._id,email:row.email||"",phone:row.phone||""})}/>
             </div>
 
             <div>
@@ -314,7 +327,7 @@ export default function CreateInvoice() {
                 name="email"
                 value={customer.email}
                 onChange={handleCustomerChange}
-                placeholder="dipti@example.com"
+                placeholder="Optional receipt address"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-white outline-none focus:border-indigo-500 text-sm"
               />
             </div>
@@ -346,6 +359,7 @@ export default function CreateInvoice() {
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-white outline-none focus:border-indigo-500 text-sm"
               >
+                {editId && !paymentMethodsList.some(row => (row.code || row.name) === paymentMethod) && <option>{paymentMethod}</option>}
                 {paymentMethodsList.map((pm, idx) => {
                   const val = pm.code || pm.name;
                   return (
@@ -416,7 +430,7 @@ export default function CreateInvoice() {
                 {/* Catalog Select */}
                 <div className="col-span-12 md:col-span-3">
                   <select
-                    value={item.catalogId}
+                    aria-label="Inventory item" value={item.catalogId}
                     onChange={(e) => handleCatalogSelect(index, e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                   >
@@ -448,7 +462,7 @@ export default function CreateInvoice() {
                     min="1"
                     required
                     placeholder="Qty"
-                    value={item.quantity}
+                    aria-label="Quantity" value={item.quantity}
                     onChange={(e) => handleItemChange(index, "quantity", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
@@ -459,10 +473,10 @@ export default function CreateInvoice() {
                   <input
                     type="number"
                     min="0"
-                    step="any"
+                    step="0.01"
                     required
                     placeholder="Price (₹)"
-                    value={item.unitPrice}
+                    aria-label="Unit price" value={item.unitPrice}
                     onChange={(e) => handleItemChange(index, "unitPrice", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
@@ -473,13 +487,13 @@ export default function CreateInvoice() {
                   <input
                     type="number"
                     min="0"
-                    list="tax-rates-list"
+                    list={"tax-rates-" + index} step="0.01"
                     placeholder="Tax %"
-                    value={item.taxRate}
+                    aria-label="Tax rate" value={item.taxRate}
                     onChange={(e) => handleItemChange(index, "taxRate", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
-                  <datalist id="tax-rates-list">
+                  <datalist id={"tax-rates-" + index}>
                     {taxMasters.map((rate) => (
                       <option key={rate} value={rate}>
                         {rate}% GST
@@ -561,7 +575,7 @@ export default function CreateInvoice() {
           </Link>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || !sourceReady}
             className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
           >
             {submitting

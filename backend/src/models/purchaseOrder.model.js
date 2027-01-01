@@ -1,8 +1,9 @@
 ﻿import mongoose from "mongoose";
 
 const poItemSchema = new mongoose.Schema({
+  inventoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Inventory" },
   name: { type: String, required: true },
-  quantity: { type: Number, required: true, default: 1 },
+  quantity: { type: Number, min: 0.000001, required: true, default: 1 },
   unitPrice: { type: Number, default: 0 },
   total: { type: Number, default: 0 },
 });
@@ -32,6 +33,7 @@ const purchaseOrderSchema = new mongoose.Schema(
     },
     items: [poItemSchema],
     amount: {
+      min: 0,
       type: Number,
       required: true,
       default: 0,
@@ -54,7 +56,7 @@ const purchaseOrderSchema = new mongoose.Schema(
       default: "",
     },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 purchaseOrderSchema.index({ tenantId: 1, poNumber: 1 });

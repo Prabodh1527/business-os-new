@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Plus, Shield, Mail, Trash2, Edit2, CheckCircle2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchEmployees } from '@/api/employees.api';
 
 export default function UsersSettings() {
-  const { token, user: currentUser } = useAuth();
+  const { token } = useAuth();
+  const [query,setQuery] = useState("");
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -23,9 +26,8 @@ export default function UsersSettings() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+  usePageLoad(loadUsers, loadUsers);
+  const visible = users.filter(row=>[row.name,row.role,row.email,row.status].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase())));
 
   return (
     <div className="space-y-6">
@@ -50,10 +52,11 @@ export default function UsersSettings() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-3"><input aria-label="Search user accounts" type="search" className="rounded-xl bg-slate-800 p-3" placeholder="Name, role, email or status" value={query} onChange={e=>setQuery(e.target.value)}/><Link className="text-indigo-300" to="/settings/roles">Manage role permissions</Link></div>
       <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
         {loading ? (
           <p className="p-10 text-center text-sm text-slate-400">Loading authorized users...</p>
-        ) : users.length === 0 ? (
+        ) : visible.length === 0 ? (
           <p className="p-10 text-center text-sm text-slate-500">No user records found.</p>
         ) : (
           <table className="w-full min-w-[700px] text-left text-sm">
@@ -67,23 +70,21 @@ export default function UsersSettings() {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              <PagedRows rows={visible}>{(u) => (
                 <tr key={u._id || u.id} className="border-b border-slate-800 hover:bg-slate-800/30">
-                  <td className="p-4 font-medium text-white">{u.name}</td>
+                  <td className="p-4 font-medium text-white"><Link to={"/employees/profile?id="+u._id}>{u.name}</Link></td>
                   <td className="text-slate-300">{u.role || 'Staff'}</td>
                   <td className="text-slate-400">{u.email}</td>
                   <td>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-400">
-                      <CheckCircle2 size={12} /> Active
-                    </span>
+                    <span className={u.status === "ACTIVE" ? "text-emerald-400" : "text-amber-400"}>{u.status?.replaceAll("_"," ") || "Unknown"}</span>
                   </td>
                   <td>
                     <span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                      {u.role === 'Owner' || u.role === 'Admin' ? 'Administrator' : 'Standard User'}
+                      {["ACTIVE","ON_LEAVE"].includes(u.status) ? "Employee portal" : "Disabled"}
                     </span>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}

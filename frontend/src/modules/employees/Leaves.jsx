@@ -1,35 +1,12 @@
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  CalendarDays,
-  CheckCircle,
-  Clock,
-  Download,
-  Plus,
-  Search,
-  Users,
-  XCircle,
-  AlertCircle,
-  ShieldCheck,
-  Check,
-  X,
-  Loader2,
-  Settings,
-  Calendar,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle, Clock, Download, Plus, Search, Users, XCircle, X, Loader2, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchEmployees } from "@/api/employees.api";
-import {
-  fetchLeaves,
-  submitLeave,
-  updateLeaveStatus,
-  fetchLeavePolicy,
-  updateLeavePolicy,
-  fetchLeaveBalance,
-  deleteLeave,
-} from "@/api/leaves.api";
+import { fetchLeaves, submitLeave, updateLeaveStatus, fetchLeavePolicy, updateLeavePolicy, deleteLeave } from "@/api/leaves.api";
 import API from "@/api/axios";
 
 export default function Leaves() {
@@ -91,9 +68,7 @@ export default function Leaves() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   // Approve Leave Request
   const handleApprove = async (id) => {
@@ -427,7 +402,7 @@ export default function Leaves() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {filteredLeaves.map((l) => (
+                    <PagedRows rows={filteredLeaves}>{(l) => (
                       <tr key={l._id} className="transition hover:bg-slate-800/40">
                         <td className="px-5 py-4 font-semibold text-white">
                           {l.employee}
@@ -504,7 +479,7 @@ export default function Leaves() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    )}</PagedRows>
                   </tbody>
                 </table>
               </div>

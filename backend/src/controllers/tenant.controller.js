@@ -1,64 +1,18 @@
-import mongoose from "mongoose";
+import { mail } from "../services/mail.js";
 import Tenant from "../models/Tenant.js";
-import User from "../models/User.js";
 
-const resolveTenant = async (req) => {
-  // 1. Try tenantId from authenticated request
-  if (req.tenantId && mongoose.Types.ObjectId.isValid(req.tenantId)) {
-    const tenant = await Tenant.findById(req.tenantId);
-
-    if (tenant) {
-      return tenant;
-    }
+function profile(tenant) {
+  const data = tenant.toObject();
+  delete data.telegramConfig;
+  delete data.whatsappConfig;
+  if (data.aiConfig) {
+    data.aiConfig.hasApiKey = Boolean(data.aiConfig.apiKey);
+    delete data.aiConfig.apiKey;
   }
+  return data;
+}
 
-  // 2. Try the logged-in user's tenantId
-  const userId = req.user?._id || req.user?.id;
-
-  if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
-    return null;
-  }
-
-  const user = await User.findById(userId);
-
-  if (!user) {
-    return null;
-  }
-
-  if (
-    user.tenantId &&
-    mongoose.Types.ObjectId.isValid(user.tenantId)
-  ) {
-    const tenant = await Tenant.findById(user.tenantId);
-
-    if (tenant) {
-      req.tenantId = tenant._id.toString();
-      req.companyId = tenant._id.toString();
-
-      return tenant;
-    }
-  }
-
-  // 3. Existing user but no valid tenant → create one
-  const tenant = await Tenant.create({
-    companyName: `${user.name || "My"} Business`,
-    ownerId: user._id,
-    dbName:
-      user.tenantDbName ||
-      `tenant_${Date.now()}`,
-  });
-
-  // Link tenant back to user
-  user.tenantId = tenant._id;
-  user.tenantDbName = tenant.dbName;
-
-  await user.save({ validateModifiedOnly: true });
-
-  req.tenantId = tenant._id.toString();
-  req.companyId = tenant._id.toString();
-
-  return tenant;
-};
+const resolveTenant = req => Tenant.findById(req.tenantId);
 
 // ==========================================
 // GET MY BUSINESS
@@ -72,16 +26,18 @@ export const getMyTenant = async (req, res) => {
     if (!tenant) {
       return res.status(404).json({
         success: false,
-        message: "Unable to create business workspace.",
+        message: "Workspace not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      data: tenant,
+      smtpStatus: req.user.role === "EMPLOYEE" ? undefined : mail.status(),
+      smtpConfigured: req.user.role === "EMPLOYEE" ? undefined : mail.configured(),
+      data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType, disabled: req.disabled } : profile(tenant),
     });
   } catch (error) {
-    console.error("Get Tenant Error:", error);
+    console.error("Get Tenant Error.");
 
     return res.status(500).json({
       success: false,
@@ -156,8 +112,9 @@ export const updateMyTenant = async (req, res) => {
 
     if (req.body.aiConfig !== undefined) {
       tenant.aiConfig = {
-        ...tenant.aiConfig,
+        ...tenant.toObject().aiConfig,
         ...req.body.aiConfig,
+        apiKey: req.body.aiConfig.apiKey?.trim() || tenant.aiConfig?.apiKey || "",
       };
     }
 
@@ -178,10 +135,10 @@ export const updateMyTenant = async (req, res) => {
         onboardingCompleted === true
           ? "Business setup completed successfully."
           : "Business profile updated successfully.",
-      data: tenant,
+      data: profile(tenant),
     });
   } catch (error) {
-    console.error("Update Tenant Error:", error);
+    console.error("Update Tenant Error.");
 
     return res.status(500).json({
       success: false,

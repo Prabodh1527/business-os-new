@@ -1,38 +1,14 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
-import API from "@/api/axios";
+
 
 export default function Complete() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const completeSetup = async () => {
-      try {
-        const response = await API.get("/tenant/me");
-        const tenant = response.data?.data;
-
-        if (tenant?.companyName) {
-          await API.put("/tenant/me", {
-            ...tenant,
-            companyName: tenant.companyName,
-            onboardingCompleted: true,
-          });
-        }
-
-        setTimeout(() => {
-          navigate("/dashboard", { replace: true });
-        }, 1500);
-      } catch (error) {
-        console.error("Onboarding completion error:", error);
-
-        setTimeout(() => {
-          navigate("/dashboard", { replace: true });
-        }, 1500);
-      }
-    };
-
-    completeSetup();
+    const timer = setTimeout(() => navigate("/dashboard", { replace: true }), 1500);
+    return () => clearTimeout(timer);
   }, [navigate]);
 
   return (

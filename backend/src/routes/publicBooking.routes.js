@@ -1,3 +1,6 @@
+import { checkSchedule } from "../services/appointmentSchedule.js";
+import { randomUUID } from "node:crypto";
+import { bookingServices } from "../services/bookingServices.js";
 import express from "express";
 import Tenant from "../models/Tenant.js";
 import Appointment from "../models/appointment.model.js";
@@ -8,6 +11,17 @@ import { sendAppointmentEmail } from "../utils/email.js";
 import { notifyAppointmentEvent } from "../services/telegramNotifier.service.js";
 
 const router = express.Router();
+const timeSlots = [
+  "09:30 AM",
+  "10:30 AM",
+  "11:30 AM",
+  "12:30 PM",
+  "02:00 PM",
+  "03:00 PM",
+  "04:00 PM",
+  "05:00 PM",
+  "06:00 PM",
+];
 
 // Helper to find tenant by ID or name slug
 async function findTenantBySlugOrId(identifier) {
@@ -15,14 +29,14 @@ async function findTenantBySlugOrId(identifier) {
   // If valid MongoDB ObjectId
   if (/^[0-9a-fA-F]{24}$/.test(identifier)) {
     const t = await Tenant.findById(identifier);
-    if (t) return t;
+    return t?.status === "ACTIVE" ? t : null;
   }
 
   // Try matching companyName case-insensitively with dashes replaced by spaces
   const nameQuery = identifier.replace(/-/g, " ");
-  return await Tenant.findOne({
-    companyName: { $regex: new RegExp(`^${nameQuery}$`, "i") },
-  });
+  const matches = await Tenant.find({ companyName: nameQuery, status: "ACTIVE" })
+    .collation({ locale: "en", strength: 2 }).limit(2);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /**
@@ -32,12 +46,9 @@ async function findTenantBySlugOrId(identifier) {
 router.get("/:slug", async (req, res) => {
   try {
     const { slug } = req.params;
-    let tenant = await findTenantBySlugOrId(slug);
+    const tenant = await findTenantBySlugOrId(slug);
 
-    // Fallback: If slug is "default", grab the primary tenant
-    if (!tenant && (slug === "default" || slug === "demo")) {
-      tenant = await Tenant.findOne();
-    }
+
 
     if (!tenant) {
       return res.status(404).json({
@@ -49,53 +60,12 @@ router.get("/:slug", async (req, res) => {
     // Fetch active team members
     const employees = await Employee.find({
       tenantId: tenant._id.toString(),
-      status: "Active",
-    }).select("name position employeeId");
+      status: "ACTIVE",
+    }).select("name role");
 
-    // Dynamic business services from Masters or tenant configuration
-    const defaultServices = [
-      { id: "s1", name: "Executive Consultation", duration: 45, price: 1500, description: "One-on-one session with our senior specialist." },
-      { id: "s2", name: "Standard Service Appointment", duration: 30, price: 800, description: "Full comprehensive business service session." },
-      { id: "s3", name: "Quick Follow-up / Review", duration: 20, price: 500, description: "Status check and operational assessment." },
-    ];
+    const services = await bookingServices(tenant);
 
-    const Master = (await import("../models/Master.js")).default;
-    const masterServices = await Master.find({
-      tenantId: tenant._id.toString(),
-      type: "Services",
-      isActive: true,
-    });
 
-    let services = defaultServices;
-    if (masterServices && masterServices.length > 0) {
-      services = masterServices.map((m) => ({
-        id: m._id.toString(),
-        name: m.name,
-        duration: m.value?.duration || 30,
-        price: m.value?.price || 0,
-        description: m.details || "",
-      }));
-    } else if (tenant.bookingServices && tenant.bookingServices.length > 0) {
-      services = tenant.bookingServices.map((s, idx) => ({
-        id: s._id ? s._id.toString() : `s_${idx}`,
-        name: s.name,
-        duration: s.duration || 30,
-        price: s.price || 0,
-        description: s.description || "",
-      }));
-    }
-
-    const timeSlots = [
-      "09:30 AM",
-      "10:30 AM",
-      "11:30 AM",
-      "12:30 PM",
-      "02:00 PM",
-      "03:00 PM",
-      "04:00 PM",
-      "05:00 PM",
-      "06:00 PM",
-    ];
 
     return res.status(200).json({
       success: true,
@@ -108,12 +78,12 @@ router.get("/:slug", async (req, res) => {
         businessPhone: tenant.businessPhone || "",
         address: [tenant.address, tenant.city, tenant.state].filter(Boolean).join(", "),
         services,
-        specialists: employees.map((e) => ({ name: e.name, position: e.position || "Specialist" })),
+        specialists: employees.map((e) => ({ name: e.name, position: e.role || "Specialist" })),
         timeSlots,
       },
     });
   } catch (error) {
-    console.error("Public booking fetch error:", error);
+    console.error("Public booking fetch error.");
     return res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -125,11 +95,9 @@ router.get("/:slug", async (req, res) => {
 router.post("/:slug", async (req, res) => {
   try {
     const { slug } = req.params;
-    let tenant = await findTenantBySlugOrId(slug);
+    const tenant = await findTenantBySlugOrId(slug);
 
-    if (!tenant && (slug === "default" || slug === "demo")) {
-      tenant = await Tenant.findOne();
-    }
+
 
     if (!tenant) {
       return res.status(404).json({ success: false, message: "Business not found." });
@@ -145,7 +113,7 @@ router.post("/:slug", async (req, res) => {
       date,
       time,
       notes = "",
-      amount = 0,
+
     } = req.body;
 
     if (!customerName || !customerPhone || !service || !date || !time) {
@@ -154,6 +122,16 @@ router.post("/:slug", async (req, res) => {
         message: "Customer name, phone number, service, date, and time are required.",
       });
     }
+
+    const selected = (await bookingServices(tenant)).find(item => item.name === service);
+    if (!selected || !timeSlots.includes(time) || typeof notes !== "string" || ![customerName, customerPhone, customerEmail, employee, date, time].every(v => typeof v === "string") ||
+        !customerName.trim() || !customerPhone.trim() || (customerEmail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(customerEmail)) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date || date < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ success: false, message: "Check your contact details, service and appointment date." });
+    }
+    const conflict = await checkSchedule(tenantId, { employee, date, time, duration: selected.duration });
+    if (conflict) return res.status(409).json({success:false, message:conflict});
 
     // 1. Create or upsert customer in CRM
     let customer = await Customer.findOne({
@@ -168,17 +146,18 @@ router.post("/:slug", async (req, res) => {
         phone: customerPhone,
         email: customerEmail ? customerEmail.toLowerCase() : "",
         notes: `Created via Public Booking Portal for ${service}`,
-      }).catch(() => null);
+      });
     }
 
     // 2. Generate Reference ID
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const randomSuffix = randomUUID().slice(0, 12).toUpperCase();
     const appointmentId = `APT-PUB-${randomSuffix}`;
 
     // 3. Create Appointment
     const appointment = await Appointment.create({
       tenantId,
       appointmentId,
+      customerId: customer._id,
       customer: {
         name: customerName,
         phone: customerPhone,
@@ -188,8 +167,8 @@ router.post("/:slug", async (req, res) => {
       employee: employee || "Assigned Team Specialist",
       date,
       time,
-      duration: 30,
-      amount: Number(amount) || 0,
+      duration: selected.duration,
+      amount: selected.price,
       paymentStatus: "PENDING",
       status: "CONFIRMED",
       notes: notes ? `Public Booking: ${notes}` : "Booked via Public Web Portal",
@@ -206,7 +185,7 @@ router.post("/:slug", async (req, res) => {
 
     // 5. Send Email to Customer
     if (customerEmail) {
-      sendAppointmentEmail(appointment, "CONFIRMED").catch(() => {});
+      sendAppointmentEmail(appointment, appointment.status).catch(() => {});
     }
 
     // 6. Send Telegram & WhatsApp Notifications Automatically
@@ -214,7 +193,7 @@ router.post("/:slug", async (req, res) => {
       tenantId,
       appointment,
       eventType: "CONFIRMED",
-    }).catch((err) => console.warn("Telegram/WhatsApp dispatch warning:", err.message));
+    }).catch((err) => console.warn("Telegram/WhatsApp dispatch warning."));
 
     return res.status(201).json({
       success: true,
@@ -229,7 +208,7 @@ router.post("/:slug", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Public booking submit error:", error);
+    console.error("Public booking submit error.");
     return res.status(500).json({ success: false, message: error.message });
   }
 });

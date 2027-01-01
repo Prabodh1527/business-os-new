@@ -1,3 +1,5 @@
+import AddressFields from "./AddressFields";
+import { useMasterOptions } from "@/hooks/useMasterOptions";
 // frontend/src/modules/crm/EditCustomer.jsx
 import { useState, useEffect } from "react";
 import { ArrowLeft, Save } from "lucide-react";
@@ -8,6 +10,7 @@ import { fetchCustomerById, updateCustomer } from "@/api/customer.api";
 export default function EditCustomer() {
   const [searchParams] = useSearchParams();
   const customerId = searchParams.get("id");
+  const options = useMasterOptions("Customer Segment");
   const navigate = useNavigate();
   const { token } = useAuth();
 
@@ -20,6 +23,7 @@ export default function EditCustomer() {
     phone: "",
     email: "",
     company: "",
+    segment: "", address: {},
     status: "ACTIVE",
     notes: "",
   });
@@ -36,6 +40,8 @@ export default function EditCustomer() {
             phone: c.phone || "",
             email: c.email || "",
             company: c.company || "",
+            segment: c.segment || "",
+            address: typeof c.address === "string" ? {street:c.address} : c.address || {},
             status: c.status || "ACTIVE",
             notes: c.notes || "",
           });
@@ -68,6 +74,7 @@ export default function EditCustomer() {
     }
   };
 
+  if (!customerId) return <Link to="/crm" className="text-indigo-300">Choose a customer from the directory</Link>;
   if (loading) {
     return <div className="p-8 text-center text-slate-400">Loading customer details...</div>;
   }
@@ -154,6 +161,13 @@ export default function EditCustomer() {
             />
           </div>
 
+          <AddressFields address={form.address} onChange={address=>setForm(prev=>({...prev,address}))} />
+          <label className="block text-sm text-slate-300">
+            Customer Segment
+            <input className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white"
+              name="segment" value={form.segment} onChange={handleChange} list="segment-options" placeholder="Choose or enter a value" />
+            <datalist id="segment-options">{options.map(name => <option key={name} value={name} />)}</datalist>
+          </label>
           <div className="md:col-span-2">
             <label className="mb-2 block text-sm text-slate-300">Staff Notes</label>
             <textarea

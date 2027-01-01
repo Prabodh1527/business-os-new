@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Zap, ChevronRight, CheckCircle2, Clock, BarChart3, AlertOctagon } from "lucide-react";
+import { Zap, CheckCircle2, Clock, BarChart3 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAIRecommendations } from "@/api/ai.api";
 

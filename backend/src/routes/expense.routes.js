@@ -64,10 +64,10 @@ router.post("/", async (req, res) => {
   try {
     const { title, category, amount, date, status, paymentMethod, notes, receiptUrl } = req.body;
 
-    if (!title || amount === undefined) {
+    if (!title?.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       return res.status(400).json({
         success: false,
-        message: "Title and amount are required.",
+        message: "Enter a title and a positive amount.",
       });
     }
 

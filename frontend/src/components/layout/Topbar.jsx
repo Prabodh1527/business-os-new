@@ -1,17 +1,12 @@
 import { Link, useNavigate } from "react-router-dom";
-import {
-  Bell,
-  Search,
-  Settings,
-  Sparkles,
-} from "lucide-react";
+import { Search, Settings, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import EmployeeTopbarActions from "@/modules/employee/components/EmployeeTopbarActions";
 import ProfileDropdown from "@/components/common/ProfileDropdown";
 import NotificationBell from "@/components/layout/NotificationBell";
 
-export default function Topbar({ business }) {
+export default function Topbar({ business, menu }) {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const [query, setQuery] = useState("");
@@ -49,15 +44,15 @@ export default function Topbar({ business }) {
     );
   }, [query, user?.role]);
 
-  const businessName =
     business?.companyName || "Business OS";
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-slate-950/70 backdrop-blur-xl">
-      <div className="flex h-16 items-center justify-between px-6">
+      <div className="flex h-16 items-center justify-between px-3 sm:px-6">
+        {menu}
 
         {/* Left */}
-        <div className="min-w-0">
+        <div className="hidden min-w-0 sm:block">
           <h2 className="truncate font-['Space_Grotesk'] text-lg font-bold text-white flex items-center gap-1.5">
             <span>{business?.companyName || "Your Enterprise"}</span>
             <span className="text-slate-500 font-normal">•</span>
@@ -109,14 +104,14 @@ export default function Topbar({ business }) {
         ) : null}
 
         {/* Right */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {user?.role === "EMPLOYEE" ? (
             <EmployeeTopbarActions showSearch={false} />
           ) : (
             <>
               {/* AI */}
               <Link
-                to="/ai/chat"
+                to="/ai/chat" aria-label="AI chat"
                 className="rounded-xl border border-slate-800 bg-slate-900 p-2.5 transition hover:border-indigo-500 hover:bg-slate-800"
               >
                 <Sparkles size={17} />
@@ -127,7 +122,7 @@ export default function Topbar({ business }) {
 
               {/* Settings */}
               <Link
-                to="/settings"
+                to="/settings" aria-label="Settings"
                 className="rounded-xl border border-slate-800 bg-slate-900 p-2.5 transition hover:border-indigo-500 hover:bg-slate-800"
               >
                 <Settings size={17} />

@@ -1,19 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
-import {
-  ListTodo,
-  Plus,
-  Search,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Trash2,
-  X,
-  User,
-  Calendar,
-  Filter,
-  Pencil,
-  Loader2,
-} from "lucide-react";
+import { notify } from "@/utils/notice";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useCallback, useMemo } from "react";
+import { ListTodo, Plus, Search, CheckCircle2, Clock, AlertCircle, Trash2, X, User, Calendar, Pencil, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchTasks, createTask, updateTask, deleteTask } from "@/api/tasks.api";
 import { fetchEmployees } from "@/api/employees.api";
@@ -48,7 +37,7 @@ export default function Tasks() {
       description: "",
       assignedTo: "",
       assignedToEmail: "",
-      priority: "Medium",
+      priority: prioritiesMaster[0] || "Medium",
       dueDate: new Date().toISOString().slice(0, 10),
     });
     setShowModal(true);
@@ -59,6 +48,7 @@ export default function Tasks() {
     setForm({
       title: t.title || "",
       description: t.description || "",
+      assignedEmployeeId:t.assignedEmployeeId || employees.find(row=>row.email === t.assignedToEmail)?.employeeId || "",
       assignedTo: t.assignedTo || "",
       assignedToEmail: t.assignedToEmail || "",
       priority: t.priority || "Medium",
@@ -86,7 +76,9 @@ export default function Tasks() {
       setTasks(taskRes.tasks || taskRes.data || []);
       setEmployees(empRes.employees || empRes.data || []);
       if (priorityRes.data?.masters?.length > 0) {
-        setPrioritiesMaster(priorityRes.data.masters.map((m) => m.name));
+        const names = priorityRes.data.masters.map((m) => m.name);
+        setPrioritiesMaster(names);
+        setForm(previous => names.includes(previous.priority) ? previous : { ...previous, priority: names[0] });
       }
     } catch (err) {
       console.error("Failed to load tasks:", err);
@@ -95,16 +87,13 @@ export default function Tasks() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   const handleEmployeeSelect = (e) => {
-    const empName = e.target.value;
-    const emp = employees.find((x) => x.name === empName);
+    const emp = employees.find(x=>x.employeeId === e.target.value);
     setForm({
       ...form,
-      assignedTo: empName,
+      assignedTo: emp?.name || "", assignedEmployeeId:emp?.employeeId || "",
       assignedToEmail: emp?.email || "",
     });
   };
@@ -131,7 +120,7 @@ export default function Tasks() {
       });
       await loadData();
     } catch (err) {
-      alert(err.message || (editingTask ? "Failed to update task" : "Failed to create task"));
+      notify(err.message || (editingTask ? "Failed to update task" : "Failed to create task"));
     } finally {
       setSubmitting(false);
     }
@@ -143,8 +132,8 @@ export default function Tasks() {
       setTasks((prev) =>
         prev.map((t) => (t._id === taskId ? { ...t, status: nextStatus } : t))
       );
-    } catch (err) {
-      alert("Failed to update status");
+    } catch {
+      notify("Failed to update status");
     }
   };
 
@@ -153,8 +142,8 @@ export default function Tasks() {
     try {
       await deleteTask(taskId, token);
       setTasks((prev) => prev.filter((t) => t._id !== taskId));
-    } catch (err) {
-      alert("Failed to delete task");
+    } catch {
+      notify("Failed to delete task");
     }
   };
 
@@ -300,7 +289,7 @@ export default function Tasks() {
               </tr>
             </thead>
             <tbody>
-              {filteredTasks.map((t) => (
+              <PagedRows rows={filteredTasks}>{(t) => (
                 <tr key={t._id} className="border-b border-slate-800 hover:bg-slate-800/30">
                   <td className="p-4">
                     <p className="font-semibold text-white">{t.title}</p>
@@ -369,7 +358,7 @@ export default function Tasks() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )}</PagedRows>
             </tbody>
           </table>
         )}
@@ -413,14 +402,14 @@ export default function Tasks() {
                 <label className="mb-1 block text-xs text-slate-400">Assign To Employee</label>
                 <select
                   required
-                  value={form.assignedTo}
+                  value={form.assignedEmployeeId || ""}
                   onChange={handleEmployeeSelect}
                   className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white outline-none focus:border-indigo-500"
                 >
                   <option value="">Select staff member</option>
-                  {employees.map((emp) => (
-                    <option key={emp._id} value={emp.name}>
-                      {emp.name} — {emp.role || "Staff"}
+                  {employees.filter(emp=>emp.status==="ACTIVE").map((emp) => (
+                      <option key={emp._id} value={emp.employeeId}>
+                      {emp.name} — {emp.role || "Staff"} ({emp.employeeId})
                     </option>
                   ))}
                 </select>

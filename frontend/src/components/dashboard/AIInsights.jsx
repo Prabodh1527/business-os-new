@@ -1,8 +1,8 @@
 // frontend/src/components/dashboard/AIInsights.jsx
-import { Brain, TrendingUp, Users, ArrowRight, Sparkles, Package, Calendar, AlertTriangle } from "lucide-react";
+import { Brain, TrendingUp, Users, ArrowRight, Sparkles, Calendar, AlertTriangle } from "lucide-react";
 import { Link } from "react-router-dom";
 
-export default function AIInsights({ summary, isFresh }) {
+export default function AIInsights({ summary }) {
   const dynamicInsights = [];
 
   if (summary?.pendingInvoicesAmount > 0) {

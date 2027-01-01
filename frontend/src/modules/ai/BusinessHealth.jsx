@@ -1,17 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Activity,
-  IndianRupee,
-  Users,
-  Package,
-  CalendarCheck,
-  TrendingUp,
-  ShieldCheck,
-  AlertCircle,
-  CheckCircle2,
-  Info,
-} from "lucide-react";
+import { Activity, CheckCircle2, Info } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAIHealth } from "@/api/ai.api";
 

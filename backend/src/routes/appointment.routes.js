@@ -1,3 +1,23 @@
+import { randomUUID } from "node:crypto";
+import { checkSchedule } from "../services/appointmentSchedule.js";
+import Invoice from "../models/invoice.model.js";
+import Customer from "../models/customer.model.js";
+
+async function attachBilling(rows, tenantId) {
+  if (!rows.length) return;
+  const bills = await Invoice.find({tenantId, sourceAppointment: {$in: rows.map(row => row._id)}})
+    .select("sourceAppointment invoiceNumber status").lean();
+  const byId = new Map(bills.map(bill => [String(bill.sourceAppointment), bill]));
+  for (const row of rows) {
+    const bill = byId.get(String(row._id));
+    if (bill) {
+      row.invoiceNumber = bill.invoiceNumber;
+      row.paymentStatus = bill.status;
+    }
+  }
+}
+import { bookingServices } from "../services/bookingServices.js";
+import Master from "../models/Master.js";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -9,6 +29,18 @@ import { getEmployeeIdentity, isEmployeeUser } from "../utils/employeeIdentity.j
 import { notifyAppointmentEvent } from "../services/telegramNotifier.service.js";
 
 const router = express.Router();
+async function checkStatus(req, res, next) {
+  if (!req.body?.status || req.method === "GET" || isEmployeeUser(req)) return next();
+  const value = String(req.body.status).trim().toUpperCase().replace(/\s+/g, "_");
+  req.body.status = value;
+  if (["SCHEDULED", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(value)) return next();
+  try {
+    const options = await Master.find({ tenantId: req.tenantId, type: "Appointment Status", isActive: true }).lean();
+    if (options.some(row => row.name.toUpperCase().replace(/\s+/g, "_") === value)) return next();
+    if (req.params.id && await Appointment.exists({ _id: req.params.id, tenantId: req.tenantId, status: value })) return next();
+    return res.status(400).json({ success: false, message: "Choose an active appointment status." });
+  } catch (error) { next(error); }
+}
 
 // Guard all appointment routes
 router.use(protect, attachTenantDB);
@@ -23,11 +55,12 @@ router.get("/", async (req, res) => {
     if (isEmployeeUser(req)) {
       const identity = await getEmployeeIdentity(req);
       if (identity) {
-        filter.employee = { $in: [identity.name, identity.employeeId, identity.email].filter(Boolean) };
+        filter.employee = { $in: [identity.assignmentName, identity.employeeId, identity.email].filter(Boolean) };
       }
     }
 
-    const appointments = await Appointment.find(filter).sort({ createdAt: -1 });
+    const appointments = await Appointment.find(filter).sort({ createdAt: -1 }).lean();
+    if (!isEmployeeUser(req)) await attachBilling(appointments, req.tenantId);
 
     const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -76,31 +109,8 @@ router.get("/", async (req, res) => {
 // ==========================================
 router.get("/services", async (req, res) => {
   try {
-    const Master = (await import("../models/Master.js")).default;
-    const masterServices = await Master.find({
-      tenantId: req.tenantId,
-      type: "Services",
-      isActive: true,
-    });
-
-    if (masterServices && masterServices.length > 0) {
-      const services = masterServices.map((m) => ({
-        name: m.name,
-        duration: m.value?.duration || 30,
-        price: m.value?.price || 0,
-        description: m.details || "",
-      }));
-      return res.status(200).json({ success: true, data: services });
-    }
-
-    const tenant = (await Tenant.findById(req.tenantId)) || (await Tenant.findOne({ ownerId: req.user?._id }));
-    const defaultServices = [
-      { name: "Executive Consultation", duration: 45, price: 1500, description: "One-on-one session with our senior specialist." },
-      { name: "Standard Service Appointment", duration: 30, price: 800, description: "Full comprehensive business service session." },
-      { name: "Quick Follow-up / Review", duration: 20, price: 500, description: "Status check and operational assessment." },
-    ];
-    const services = tenant?.bookingServices?.length > 0 ? tenant.bookingServices : defaultServices;
-    return res.status(200).json({ success: true, data: services });
+    const tenant = await Tenant.findById(req.tenantId);
+    return res.json({ success: true, data: await bookingServices(tenant) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -119,27 +129,30 @@ router.put("/services", async (req, res) => {
     const tenant = (await Tenant.findById(req.tenantId)) || (await Tenant.findOne({ ownerId: req.user?._id }));
     if (!tenant) return res.status(404).json({ success: false, message: "Tenant not found." });
 
+    const names = new Set();
+    const scope = { tenantId: req.tenantId, type: "Services" };
+    for (const svc of services) {
+      const name = typeof svc?.name === "string" && svc.name.trim();
+      if (!name || names.has(name.toLowerCase()) || !Number.isFinite(Number(svc.price)) ||
+          Number(svc.price) < 0 || !Number.isInteger(Number(svc.duration)) || Number(svc.duration) <= 0) {
+        return res.status(400).json({ success: false, message: "Use unique names, non-negative prices and positive whole minutes." });
+      }
+      names.add(name.toLowerCase());
+    }
+    const previousServices = await Master.find(scope).lean();
+    const active = [];
+    for (const svc of services) {
+      const name = svc.name.trim();
+      const entry = await Master.findOneAndUpdate(
+        { ...scope, name },
+        { $set: { name, details: svc.description || "", value: { category: previousServices.find(row => row.name.toLowerCase() === name.toLowerCase())?.value?.category || "", price: Number(svc.price), duration: Number(svc.duration) }, isActive: true } },
+        { upsert: true, new: true, collation: { locale: "en", strength: 2 } }
+      );
+      active.push(entry._id);
+    }
+    await Master.updateMany({ ...scope, _id: { $nin: active } }, { $set: { isActive: false } });
     tenant.bookingServices = services;
     await tenant.save();
-
-    // Synchronize to Masters collection
-    const Master = (await import("../models/Master.js")).default;
-    for (const svc of services) {
-      if (svc.name) {
-        await Master.findOneAndUpdate(
-          { tenantId: req.tenantId, type: "Services", name: svc.name },
-          {
-            tenantId: req.tenantId,
-            type: "Services",
-            name: svc.name,
-            details: svc.description || `₹${svc.price || 0} • ${svc.duration || 30} mins`,
-            value: { price: Number(svc.price) || 0, duration: Number(svc.duration) || 30 },
-            isActive: true,
-          },
-          { upsert: true, new: true }
-        ).catch(() => {});
-      }
-    }
 
     return res.status(200).json({
       success: true,
@@ -160,7 +173,7 @@ router.get("/:id", async (req, res) => {
     const appointment = await Appointment.findOne({
       _id: req.params.id,
       tenantId: req.tenantId,
-    });
+    }).lean();
 
     if (!appointment) {
       return res
@@ -168,6 +181,7 @@ router.get("/:id", async (req, res) => {
         .json({ success: false, message: "Appointment not found" });
     }
 
+    await attachBilling([appointment], req.tenantId);
     return res.status(200).json({
       success: true,
       appointment,
@@ -182,7 +196,7 @@ router.get("/:id", async (req, res) => {
 // 3. CREATE APPOINTMENT
 // POST /api/appointments
 // ==========================================
-router.post("/", async (req, res) => {
+router.post("/", checkStatus, async (req, res) => {
   try {
     if (isEmployeeUser(req)) {
       return res.status(403).json({ success: false, message: "Employees cannot create appointments." });
@@ -203,20 +217,26 @@ router.post("/", async (req, res) => {
     const customerObj =
       typeof customer === "string" ? { name: customer } : customer;
 
-    if (!customerObj?.name || !service || !date || !time) {
+    if (!customerObj?.name?.trim() || !service?.trim() || !date || !time || !(Number(duration ?? 30) > 0) || !(Number(amount ?? 0) >= 0)) {
       return res.status(400).json({
         success: false,
         message: "Customer name, service, date, and time are required.",
       });
     }
 
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const conflict = await checkSchedule(req.tenantId, req.body);
+    if (conflict) return res.status(409).json({success:false,message:conflict});
+    if (req.body.customerId && !await Customer.exists({_id:req.body.customerId,tenantId:req.tenantId})) {
+      return res.status(400).json({success:false,message:"Select a customer in this workspace."});
+    }
+    const randomSuffix = randomUUID().slice(0, 12).toUpperCase();
     const appointmentId = `APT-${randomSuffix}`;
 
     const newAppointment = await Appointment.create({
       tenantId: req.tenantId,
       userId: req.user?._id,
       appointmentId,
+      customerId: req.body.customerId,
       customer: customerObj,
       service,
       employee: employee || "Unassigned",
@@ -239,7 +259,7 @@ router.post("/", async (req, res) => {
     }).catch(() => {});
 
     // Send confirmation email to customer (if email exists)
-    sendAppointmentEmail(newAppointment, "CONFIRMED").catch(() => {});
+    sendAppointmentEmail(newAppointment, newAppointment.status).catch(() => {});
 
     // Send Telegram notifications
     notifyAppointmentEvent({
@@ -281,7 +301,7 @@ const handleUpdateAppointment = async (req, res) => {
         {
           _id: req.params.id,
           tenantId: req.tenantId,
-          employee: { $in: [identity.name, identity.employeeId, identity.email].filter(Boolean) },
+          employee: { $in: [identity.assignmentName, identity.employeeId, identity.email].filter(Boolean) },
         },
         { $set: changes },
         { new: true, runValidators: true }
@@ -291,9 +311,22 @@ const handleUpdateAppointment = async (req, res) => {
       }
       return res.status(200).json({ success: true, message: "Appointment updated successfully", appointment: updated, data: updated });
     }
+    const scope = {_id:req.params.id, tenantId:req.tenantId};
+    const prior = await Appointment.findOne(scope).lean();
+    if (!prior) return res.status(404).json({success:false,message:"Appointment not found."});
+    const changes = Object.fromEntries(["service","customer","employee","amount","date","time","duration","notes","status","paymentStatus"]
+      .filter(key => req.body[key] !== undefined).map(key => [key,req.body[key]]));
+    if (["date","time","duration","employee"].some(key => key in changes && changes[key] !== prior[key]) ||
+        (prior.status === "CANCELLED" && changes.status && changes.status !== prior.status)) {
+      const conflict = await checkSchedule(req.tenantId, {...prior,...changes}, prior._id);
+      if (conflict) return res.status(409).json({success:false,message:conflict});
+    }
+    if (await Invoice.exists({tenantId:req.tenantId,sourceAppointment:prior._id})) {
+      return res.status(409).json({success:false,message:"This appointment has an invoice. Manage payments from Billing."});
+    }
     const updated = await Appointment.findOneAndUpdate(
-      { _id: req.params.id, tenantId: req.tenantId },
-      { $set: req.body },
+      scope,
+      { $set: changes },
       { new: true, runValidators: true }
     );
 
@@ -326,8 +359,8 @@ const handleUpdateAppointment = async (req, res) => {
   }
 };
 
-router.patch("/:id", handleUpdateAppointment);
-router.put("/:id", handleUpdateAppointment);
+router.patch("/:id", checkStatus, handleUpdateAppointment);
+router.put("/:id", checkStatus, handleUpdateAppointment);
 
 // ==========================================
 // 5. CANCEL / DELETE APPOINTMENT
@@ -338,6 +371,7 @@ router.delete("/:id", async (req, res) => {
     if (isEmployeeUser(req)) {
       return res.status(403).json({ success: false, message: "Employees cannot delete appointments." });
     }
+    if (await Invoice.exists({tenantId:req.tenantId,sourceAppointment:req.params.id})) return res.status(409).json({success:false,message:"Keep appointments linked to invoices for billing history."});
     const deleted = await Appointment.findOneAndDelete({
       _id: req.params.id,
       tenantId: req.tenantId,

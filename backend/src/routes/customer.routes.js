@@ -1,3 +1,5 @@
+import Appointment from "../models/appointment.model.js";
+import Invoice from "../models/invoice.model.js";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -45,8 +47,14 @@ router.get("/:id", async (req, res) => {
       });
     }
 
+    const scope = {tenantId:req.tenantId,customerId:customer._id};
+    const [appointments,invoices] = await Promise.all([
+      Appointment.find(scope).select("service date time status").sort({date:-1}).limit(20).lean(),
+      Invoice.find(scope).select("invoiceNumber issueDate status grandTotal balanceDue currency").sort({issueDate:-1}).limit(20).lean(),
+    ]);
     return res.status(200).json({
       success: true,
+      history:{appointments,invoices},
       customer,
       data: customer,
     });
@@ -58,8 +66,27 @@ router.get("/:id", async (req, res) => {
   }
 });
 
+async function validateContact(req, res, next) {
+  try {
+    const {phone, email} = req.body;
+    const digits = String(phone || "").replace(/\D/g, "");
+    if ((phone && (!/^[+()\d. -]+$/.test(phone) || digits.length < 6 || digits.length > 15)) ||
+        (email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email))) {
+      return res.status(400).json({success:false, message:"Enter a valid email and a phone number with 6 to 15 digits."});
+    }
+    const matches = [];
+    if (digits) matches.push({phone: new RegExp("^\\D*" + digits.split("").join("\\D*") + "\\D*$")});
+    if (email) matches.push({email:email.trim().toLowerCase()});
+    if (matches.length && await Customer.exists({tenantId:req.tenantId, $or:matches,
+        ...(req.params.id ? {_id:{$ne:req.params.id}} : {})})) {
+      return res.status(409).json({success:false,message:"That phone or email already belongs to a customer. Search the directory to edit their record."});
+    }
+    next();
+  } catch (error) { next(error); }
+}
+
 // 4. CREATE NEW CUSTOMER
-router.post("/", async (req, res) => {
+router.post("/", validateContact, async (req, res) => {
   try {
     const { name, email, phone, company, address, notes, status } = req.body;
 
@@ -76,6 +103,7 @@ router.post("/", async (req, res) => {
       email: email || "",
       phone: phone || "",
       company: company || "",
+      segment: req.body.segment || "",
       address: address || {},
       notes: notes || "",
       status: status || "ACTIVE",
@@ -97,7 +125,7 @@ router.post("/", async (req, res) => {
 });
 
 // 5. UPDATE CUSTOMER
-router.put("/:id", async (req, res) => {
+router.put("/:id", validateContact, async (req, res) => {
   try {
     const updated = await Customer.findOneAndUpdate(
       { _id: req.params.id, tenantId: req.tenantId },

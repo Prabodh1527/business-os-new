@@ -1,21 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  MessageSquare,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  RefreshCw,
-  ExternalLink,
-  ShieldCheck,
-  Info,
-  Send,
-  Share2,
-  Phone,
-  Sparkles,
-  Smartphone,
-  Check,
-  Copy,
-} from "lucide-react";
+import { notify } from "@/utils/notice";
+import { API_BASE } from "@/config/apiBase";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useCallback } from "react";
+import { MessageSquare, CheckCircle2, XCircle, Loader2, RefreshCw, ExternalLink, ShieldCheck, Info, Send, Share2, Sparkles, Smartphone, Check } from "lucide-react";
 import {
   getWhatsAppStatus,
   testWhatsAppCredentials,
@@ -34,7 +21,7 @@ export default function WhatsAppIntegrationSection() {
     verifiedName: "",
     hasEnvConfig: false,
     maskedToken: "",
-    webhookVerifyToken: "business_os_wa_verify_token",
+    webhookVerifyToken: "",
     notificationPreferences: {
       appointments: true,
       invoices: true,
@@ -70,7 +57,6 @@ export default function WhatsAppIntegrationSection() {
   const [demoPhone, setDemoPhone] = useState("");
   const [demoType, setDemoType] = useState("invoice");
   const [demoLinkLoading, setDemoLinkLoading] = useState(false);
-  const [copiedWebhook, setCopiedWebhook] = useState(false);
 
   // Fetch status
   const loadStatus = useCallback(async () => {
@@ -90,9 +76,7 @@ export default function WhatsAppIntegrationSection() {
     }
   }, []);
 
-  useEffect(() => {
-    loadStatus();
-  }, [loadStatus]);
+  usePageLoad(loadStatus, loadStatus);
 
   // Test credentials
   const handleTestConnection = async () => {
@@ -188,7 +172,7 @@ export default function WhatsAppIntegrationSection() {
         setTimeout(() => setPrefsSuccess(false), 3000);
       }
     } catch (err) {
-      alert("Failed to save preferences: " + (err.response?.data?.message || err.message));
+      notify("Failed to save preferences: " + (err.response?.data?.message || err.message));
     } finally {
       setSavingPrefs(false);
     }
@@ -243,7 +227,7 @@ export default function WhatsAppIntegrationSection() {
       if (res.url) {
         window.open(res.url, "_blank");
       }
-    } catch (err) {
+    } catch {
       // Fallback client-side
       const cleanPhone = (demoPhone || "919876543210").replace(/[^0-9]/g, "");
       const sampleText =
@@ -379,9 +363,9 @@ export default function WhatsAppIntegrationSection() {
               </p>
               <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl p-2 font-mono text-[11px] text-slate-300">
                 <span className="flex-1 truncate">
-                  {typeof window !== "undefined" ? window.location.origin : ""}/api/whatsapp/webhook/{status.phoneNumberId || "default"}
+                  {API_BASE}/api/whatsapp/webhook/{status.tenantId}
                 </span>
-                <span className="text-slate-500">Token: <strong className="text-emerald-400">business_os_wa_verify_token</strong></span>
+                <span className="text-slate-500">Token: <strong className="text-emerald-400">{status.webhookVerifyToken || "Reconnect to generate a token"}</strong></span>
               </div>
             </div>
           </div>

@@ -1,17 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  Users,
-  Plus,
-  Search,
-  Download,
-  Phone,
-  Mail,
-  MapPin,
-  Trash2,
-  X,
-  Loader2,
-  Pencil,
-} from "lucide-react";
+import { notify } from "@/utils/notice";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo, useCallback } from "react";
+import { Users, Plus, Search, Phone, Mail, MapPin, Trash2, X, Loader2, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSuppliers, createSupplier, updateSupplier, deleteSupplier } from "@/api/suppliers.api";
 import API from "@/api/axios";
@@ -81,7 +72,7 @@ export default function Suppliers() {
       }
       if (mastersRes.data?.masters?.length > 0) {
         const names = mastersRes.data.masters.map((m) => m.name);
-        setCategoryMasters([...new Set([...names, ...categoryMasters])]);
+        setCategoryMasters(names);
       }
     } catch (err) {
       console.error("Failed to load suppliers:", err);
@@ -90,9 +81,7 @@ export default function Suppliers() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -117,7 +106,7 @@ export default function Suppliers() {
       });
       await loadData();
     } catch (err) {
-      alert(err.message || (editingSupplier ? "Failed to update supplier" : "Failed to create supplier"));
+      notify(err.message || (editingSupplier ? "Failed to update supplier" : "Failed to create supplier"));
     } finally {
       setSubmitting(false);
     }
@@ -129,7 +118,7 @@ export default function Suppliers() {
       await deleteSupplier(id, token);
       setSuppliers((prev) => prev.filter((s) => s._id !== id));
     } catch (err) {
-      alert(err.message || "Failed to delete supplier");
+      notify(err.message || "Failed to delete supplier");
     }
   };
 
@@ -253,7 +242,7 @@ export default function Suppliers() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredSuppliers.map((s) => (
+                <PagedRows rows={filteredSuppliers}>{(s) => (
                   <tr key={s._id} className="transition hover:bg-slate-800/40">
                     <td className="px-6 py-4">
                       <div className="font-medium text-white">{s.name}</div>
@@ -319,7 +308,7 @@ export default function Suppliers() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

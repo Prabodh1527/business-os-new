@@ -17,14 +17,8 @@ router.get("/", async (req, res) => {
       filter.$and = [
         {
           $or: [
-            {
-              $and: [
-                { $or: [{ recipientEmployeeId: "" }, { recipientEmployeeId: { $exists: false } }] },
-                { $or: [{ recipientEmail: "" }, { recipientEmail: { $exists: false } }] },
-              ],
-            },
             ...(identity.employeeId ? [{ recipientEmployeeId: identity.employeeId }] : []),
-            ...(identity.email ? [{ recipientEmail: identity.email }] : []),
+            ...(identity.email ? [{ recipientEmail: identity.email, recipientEmployeeId: { $in: ["", null] } }] : []),
           ],
         },
       ];
@@ -90,14 +84,8 @@ router.patch("/:id/read", async (req, res) => {
       filter = {
         ...filter,
         $or: [
-          {
-            $and: [
-              { $or: [{ recipientEmployeeId: "" }, { recipientEmployeeId: { $exists: false } }] },
-              { $or: [{ recipientEmail: "" }, { recipientEmail: { $exists: false } }] },
-            ],
-          },
           ...(identity.employeeId ? [{ recipientEmployeeId: identity.employeeId }] : []),
-          ...(identity.email ? [{ recipientEmail: identity.email }] : []),
+          ...(identity.email ? [{ recipientEmail: identity.email, recipientEmployeeId: { $in: ["", null] } }] : []),
         ],
       };
       update = { $addToSet: { readBy: req.user._id.toString() } };
@@ -118,14 +106,8 @@ router.patch("/read-all", async (req, res) => {
       const filter = {
         tenantId: req.tenantId,
         $or: [
-          {
-            $and: [
-              { $or: [{ recipientEmployeeId: "" }, { recipientEmployeeId: { $exists: false } }] },
-              { $or: [{ recipientEmail: "" }, { recipientEmail: { $exists: false } }] },
-            ],
-          },
           ...(identity.employeeId ? [{ recipientEmployeeId: identity.employeeId }] : []),
-          ...(identity.email ? [{ recipientEmail: identity.email }] : []),
+          ...(identity.email ? [{ recipientEmail: identity.email, recipientEmployeeId: { $in: ["", null] } }] : []),
         ],
       };
       await Notification.updateMany(filter, { $addToSet: { readBy: req.user._id.toString() } });
@@ -139,7 +121,7 @@ router.patch("/read-all", async (req, res) => {
 });
 
 // DELETE /api/notifications/:id
-router.delete("/:id", async (req, res) => {
+router.delete("/:id([a-fA-F0-9]{24})", async (req, res) => {
   try {
     if (isEmployeeUser(req)) {
       return res.status(403).json({ success: false, message: "Employees cannot delete notifications." });

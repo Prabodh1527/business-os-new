@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 const industries = [
   "Salon & Beauty",
@@ -73,10 +74,6 @@ export default function Business() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadBusiness();
-  }, []);
-
   const loadBusiness = async () => {
     try {
       setLoading(true);
@@ -113,6 +110,8 @@ export default function Business() {
       setLoading(false);
     }
   };
+
+  usePageLoad(loadBusiness);
 
   const handleChange = (e) => {
     const { name, value } = e.target;

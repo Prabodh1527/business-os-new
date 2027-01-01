@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/context/AuthContext";
+import { fetchAppointmentById, updateAppointment } from "@/api/appointments.api";
+import { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Calendar,
   Clock,
@@ -15,29 +17,40 @@ import {
 
 export default function AppointmentDetails() {
   const navigate = useNavigate();
-  const [appointment] = useState({
-    id: "APT-1001",
-    status: "Confirmed",
-    customer: "Rahul Sharma",
-    phone: "+91 9876543210",
-    email: "rahul@gmail.com",
-    employee: "Priya",
-    service: "Haircut + Beard Styling",
-    date: "21 July 2026",
-    time: "11:30 AM",
-    duration: "45 mins",
-    payment: "Paid",
-    amount: "₹850",
-    notes:
-      "Customer prefers a medium fade. Apply premium hair serum after styling.",
-  });
+  const { token } = useAuth();
+  const [params] = useSearchParams();
+  const id = params.get("id");
+  const [appointment, setAppointment] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    fetchAppointmentById(id, token).then(({ data }) => {
+      if (active) setAppointment({
+        ...data, id: data.appointmentId, customer: data.customer.name,
+        phone: data.customer.phone || "\u2014", email: data.customer.email || "\u2014",
+        payment: data.paymentStatus, duration: data.duration + " min",
+        amount: "\u20b9" + Number(data.amount).toLocaleString("en-IN"),
+      });
+    }).catch(() => { if (active) setError("Appointment unavailable."); });
+    return () => { active = false; };
+  }, [id, token]);
+  async function cancel() {
+    if (!window.confirm("Cancel this appointment?")) return;
+    try {
+      await updateAppointment(id, { status: "CANCELLED" }, token);
+      navigate("/appointments");
+    } catch (err) { setError(err.message); }
+  }
+  if (!id || error) return <p role="alert">{error || "Select an appointment."} <button onClick={() => navigate("/appointments")} className="text-indigo-300">Back to appointments</button></p>;
+  if (!appointment) return <p>Loading appointment...</p>;
 
   return (
     <div className="space-y-6 p-8">
 
       {/* Header */}
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
 
         <div>
 
@@ -59,10 +72,12 @@ export default function AppointmentDetails() {
         </div>
 
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
 
-          <button
-            onClick={() => alert("Edit appointment mode")}
+          {appointment.invoiceNumber ? <button className="text-indigo-300" onClick={()=>navigate("/billing/invoices?q="+appointment.invoiceNumber)}>View {appointment.invoiceNumber}</button> :
+            appointment.status === "COMPLETED" && appointment.paymentStatus === "PENDING" && <button className="rounded-xl bg-indigo-600 px-4 py-2 text-white" onClick={()=>navigate("/billing/create?appointment="+id)}>Create invoice</button>}
+          <button disabled={!!appointment.invoiceNumber}
+            onClick={() => navigate("/appointments?edit=" + id)}
             className="flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 hover:border-indigo-500"
           >
             <Edit size={18} />
@@ -71,10 +86,7 @@ export default function AppointmentDetails() {
 
 
           <button
-            onClick={() => {
-              alert("Appointment cancelled");
-              navigate("/appointments");
-            }}
+            onClick={cancel} disabled={["COMPLETED", "CANCELLED"].includes(appointment.status)}
             className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-white hover:bg-red-500"
           >
             <Trash2 size={18} />

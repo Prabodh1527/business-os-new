@@ -1,15 +1,10 @@
 // frontend/src/components/dashboard/BusinessHealthCard.jsx
-import { Activity, ArrowUpRight, TrendingUp, ShieldCheck, CircleDollarSign, Calendar } from "lucide-react";
+import { ArrowUpRight, TrendingUp, ShieldCheck, CircleDollarSign, Calendar } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function BusinessHealthCard({ summary, isFresh, healthScore }) {
-  const score = isFresh
-    ? 0
-    : healthScore !== undefined
-    ? healthScore
-    : Math.min(100, Math.round(50 + (summary?.totalRevenue > 0 ? 30 : 0) + (summary?.totalCustomers > 0 ? 15 : 0) - (summary?.lowStockCount > 0 ? 10 : 0)));
-
-  const statusText = score >= 80 ? "Optimal Growth" : score >= 60 ? "Stable Operations" : "Action Needed";
+  const score = isFresh ? 0 : healthScore;
+  const statusText = isFresh ? "No data yet" : score >= 80 ? "Optimal" : score >= 60 ? "Stable" : "Needs attention";
   const statusColor = score >= 80 ? "text-emerald-400" : score >= 60 ? "text-indigo-400" : "text-amber-400";
   const borderColor = score >= 80 ? "border-emerald-500" : score >= 60 ? "border-indigo-500" : "border-amber-500";
 
@@ -28,13 +23,13 @@ export default function BusinessHealthCard({ summary, isFresh, healthScore }) {
     },
     {
       title: "Service Bookings",
-      value: summary?.totalAppointments > 0 ? `${summary.totalAppointments} Scheduled` : "No bookings",
+      value: summary?.totalAppointments > 0 ? `${summary.totalAppointments} bookings` : "No bookings",
       icon: Calendar,
       color: "text-indigo-400",
     },
     {
       title: "Catalog Health",
-      value: summary?.lowStockCount > 0 ? `${summary.lowStockCount} Items Low` : "Safe Stock",
+      value: summary?.lowStockCount > 0 ? `${summary.lowStockCount} Items Low` : summary?.totalProducts ? "Stock available" : "No products",
       icon: CircleDollarSign,
       color: summary?.lowStockCount > 0 ? "text-rose-400" : "text-emerald-400",
     },

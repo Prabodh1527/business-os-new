@@ -15,6 +15,7 @@ const appointmentSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer" },
     customer: {
       name: { type: String, required: true },
       email: { type: String, default: "" },
@@ -51,7 +52,7 @@ const appointmentSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["SCHEDULED", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
+      trim: true, maxlength: 100,
       default: "SCHEDULED",
     },
     notes: {

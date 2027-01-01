@@ -149,7 +149,7 @@ export function generateWhatsAppDeepLink({ phone, message }) {
  */
 export function formatInvoiceWhatsAppText(invoice, companyName = "Business OS", eventType = "CREATED") {
   const isPaid = invoice.status === "PAID";
-  const upiId = invoice.upiId || "merchant@upi";
+  const upiId = invoice.upiId === "merchant@upi" ? "" : invoice.upiId;
 
   let title = `🧾 *Tax Invoice #${invoice.invoiceNumber}*`;
   if (eventType === "PAYMENT_RECEIVED") {
@@ -168,7 +168,7 @@ export function formatInvoiceWhatsAppText(invoice, companyName = "Business OS", 
     `💳 *Balance Due:* ₹${Number(invoice.balanceDue || 0).toLocaleString("en-IN")}\n` +
     `📊 *Status:* ${isPaid ? "✅ PAID IN FULL" : "🔴 PAYMENT DUE"}\n` +
     `🗓️ *Due Date:* ${invoice.dueDate || "Due upon receipt"}\n\n` +
-    (!isPaid
+    (!isPaid && !upiId ? "" : !isPaid
       ? `📲 *Quick UPI Payment:* Pay to UPI ID \`${upiId}\` or scan our counter QR code.\n\n`
       : "🎉 *Thank you for your payment!*\n\n") +
     `_Please reply to this message if you have any questions._`
@@ -251,6 +251,6 @@ export async function handleIncomingWhatsAppMessage(tenantId, payload) {
       });
     }
   } catch (err) {
-    console.warn("⚠️ WhatsApp incoming webhook error:", err.message);
+    console.warn("⚠️ WhatsApp incoming webhook error.");
   }
 }

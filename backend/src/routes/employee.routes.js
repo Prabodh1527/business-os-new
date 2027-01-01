@@ -1,7 +1,7 @@
 import express from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import nodemailer from "nodemailer";
+import { mail, escapeHtml } from "../services/mail.js";
 
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -38,8 +38,8 @@ router.get("/me", async (req, res) => {
 
     return res.status(200).json({ success: true, employee: identity.employee, data: identity.employee });
   } catch (error) {
-    console.error("❌ Fetch Employee Profile Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("❌ Fetch Employee Profile Error.");
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -97,8 +97,8 @@ router.patch("/me", async (req, res) => {
 
     return res.status(200).json({ success: true, employee: updated, data: updated });
   } catch (error) {
-    console.error("❌ Update Employee Profile Error:", error);
-    return res.status(400).json({ success: false, message: error.message });
+    console.error("❌ Update Employee Profile Error.");
+    return res.status(400).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -143,8 +143,8 @@ router.get("/archived", async (req, res) => {
       data: formatted,
     });
   } catch (error) {
-    console.error("❌ Fetch Archived Employees Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("❌ Fetch Archived Employees Error.");
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -166,7 +166,7 @@ router.get("/archived/:id", async (req, res) => {
       data: archive,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -200,6 +200,8 @@ router.post("/archived/:id/restore", async (req, res) => {
 
     // Re-create Employee in active collection
     const restoredEmployee = await Employee.create({
+      ...archive.profileSnapshot,
+      _id: undefined,
       tenantId: req.tenantId,
       employeeId: archive.employeeId || `EMP-${Math.floor(100 + Math.random() * 900)}`,
       name: archive.name,
@@ -212,17 +214,31 @@ router.post("/archived/:id/restore", async (req, res) => {
       status: "ACTIVE",
     });
 
-    // Optionally delete from archive collection
+    const temporaryPassword = crypto.randomBytes(18).toString("base64url");
+    try {
+      await User.create({
+        tenantId: req.tenantId, role: "EMPLOYEE", name: restoredEmployee.name,
+        email: restoredEmployee.email, employeeId: restoredEmployee.employeeId,
+        jobTitle: restoredEmployee.role, department: restoredEmployee.department,
+        password: await bcrypt.hash(temporaryPassword, 10),
+      });
+    } catch (error) {
+      await Employee.deleteOne({ _id: restoredEmployee._id, tenantId: req.tenantId });
+      if (error.code === 11000) return res.status(409).json({ success: false, message: "That login email is already in use." });
+      throw error;
+    }
+    res.set("Cache-Control", "no-store");
     await ArchivedEmployee.findByIdAndDelete(archive._id);
 
     return res.status(200).json({
       success: true,
       message: `Employee ${archive.name} has been restored to the active workforce directory.`,
+      temporaryPassword,
       employee: restoredEmployee,
       data: restoredEmployee,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -247,7 +263,7 @@ router.delete("/archived/:id", async (req, res) => {
       message: `Archived record for ${purged.name} has been permanently purged from history.`,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -291,11 +307,11 @@ router.get("/", async (req, res) => {
       data: employees,
     });
   } catch (error) {
-    console.error("❌ Fetch Employees Error:", error);
+    console.error("❌ Fetch Employees Error.");
 
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Could not process the employee record. Check the details and try again.",
     });
   }
 });
@@ -326,7 +342,7 @@ router.get("/:id", async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Could not process the employee record. Check the details and try again.",
     });
   }
 });
@@ -354,10 +370,10 @@ router.post("/", async (req, res) => {
       });
     }
 
-    if (!email || !email.trim()) {
+    if (typeof email !== "string" || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim())) {
       return res.status(400).json({
         success: false,
-        message: "Employee email is required.",
+        message: "Enter one valid employee email.",
       });
     }
 
@@ -386,10 +402,9 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
-    const employeeId = `EMP-${randomSuffix}`;
+    const employeeId = "EMP-" + crypto.randomBytes(6).toString("hex").toUpperCase();
 
-    const tempPassword = `Pass@${crypto.randomBytes(3).toString("hex")}`;
+    const tempPassword = `Pass@${crypto.randomBytes(12).toString("hex")}`;
     const hashedPassword = await bcrypt.hash(tempPassword, 10);
 
     const newEmployee = await Employee.create({
@@ -410,6 +425,7 @@ router.post("/", async (req, res) => {
         name: name.trim(),
         email: normalizedEmail,
         password: hashedPassword,
+        status: newEmployee.status,
         role: "EMPLOYEE",
         tenantId: req.tenantId,
         tenantDbName: undefined,
@@ -422,38 +438,24 @@ router.post("/", async (req, res) => {
       });
     } catch (userError) {
       await Employee.deleteOne({ _id: newEmployee._id });
-      console.error("❌ Employee Portal User Creation Error:", userError);
+      console.error("❌ Employee Portal User Creation Error.");
       return res.status(500).json({
         success: false,
         message: "Employee was not created because the portal login account could not be created.",
       });
     }
 
+    res.set("Cache-Control", "no-store");
+    const manualDelivery = () => res.status(201).json({
+      success: true,
+      message: "Account created. Email delivery was unavailable. Share the temporary password privately and ask the employee to change it after signing in.",
+      temporaryPassword: tempPassword,
+      employee: newEmployee, data: newEmployee,
+    });
     // Send Login Credentials
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return res.status(201).json({
-        success: true,
-        message: "Employee registered successfully, but email credentials could not be sent because SMTP is not configured.",
-        employee: newEmployee,
-        data: newEmployee,
-      });
-    }
-
     try {
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || "smtp.gmail.com",
-        port: Number(process.env.SMTP_PORT || 587),
-        secure: false,
-        auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
-        },
-      });
-
-      const portalUrl = process.env.CLIENT_URL || "http://localhost:5173";
-
-      await transporter.sendMail({
-        from: `"Business OS" <${process.env.SMTP_USER}>`,
+      const portalUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+      await mail.send({
         to: normalizedEmail,
         subject: "Your Employee Portal Login Credentials",
         html: `
@@ -461,30 +463,30 @@ router.post("/", async (req, res) => {
             <div style="background: #4f46e5; color: white; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
               <h2 style="margin: 0;">Welcome to Business OS</h2>
             </div>
-            <p>Hello <strong>${name.trim()}</strong>,</p>
+            <p>Hello <strong>${escapeHtml(name.trim())}</strong>,</p>
             <p>Your employee portal profile has been created.</p>
             <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
-              <p style="margin: 5px 0;"><strong>Employee ID:</strong> ${employeeId}</p>
-              <p style="margin: 5px 0;"><strong>Portal Email:</strong> ${normalizedEmail}</p>
-              <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #4f46e5;">${tempPassword}</code></p>
+              <p style="margin: 5px 0;"><strong>Employee ID:</strong> ${escapeHtml(employeeId)}</p>
+              <p style="margin: 5px 0;"><strong>Portal Email:</strong> ${escapeHtml(normalizedEmail)}</p>
+              <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #4f46e5;">${escapeHtml(tempPassword)}</code></p>
             </div>
-            <p><a href="${portalUrl}/login?role=employee" style="display: inline-block; background: #4f46e5; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">Login to Portal</a></p>
+            <p><a href="${escapeHtml(portalUrl)}/login?role=employee" style="display: inline-block; background: #4f46e5; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">Login to Portal</a></p>
           </div>
         `,
       });
     } catch (mailError) {
-      console.error("❌ Employee Email Error:", mailError.message);
+      return manualDelivery();
     }
 
     return res.status(201).json({
       success: true,
-      message: "Employee registered successfully and login credentials were sent by email.",
+      message: "Employee registered. The mail server accepted the invitation.",
       employee: newEmployee,
       data: newEmployee,
     });
   } catch (error) {
-    console.error("❌ Add Employee Error:", error);
-    return res.status(500).json({ success: false, message: error.message || "Failed to create employee." });
+    console.error("❌ Add Employee Error.");
+    return res.status(500).json({ success: false, message: "Failed to create employee." });
   }
 });
 
@@ -588,75 +590,13 @@ router.delete("/:id", async (req, res) => {
       tasks: tasks.map((t) => t.toObject()),
     });
 
-    // 3. Cascade delete from all active operational clusters
-    await Promise.all([
-      // Delete from active Employee collection
-      Employee.deleteOne({ _id: employee._id, tenantId: req.tenantId }),
-
-      // Remove employee login account so they can no longer access the portal
-      employee.email ? User.deleteOne({ email: employee.email, tenantId: req.tenantId }) : Promise.resolve(),
-
-      // Remove from active Payroll so payslips no longer show in payroll runs
-      Payroll.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.email ? [{ employeeEmail: employee.email }] : []),
-          ...(employee.name ? [{ employee: employee.name }] : []),
-        ],
-      }),
-
-      // Remove from active Attendance & corrections
-      Attendance.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.name ? [{ employeeName: employee.name }] : []),
-        ],
-      }),
-      AttendanceCorrection.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.email ? [{ employeeEmail: employee.email }] : []),
-          ...(employee.name ? [{ employeeName: employee.name }] : []),
-        ],
-      }),
-
-      // Remove from active Leaves
-      Leave.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.email ? [{ employeeEmail: employee.email }] : []),
-          ...(employee.name ? [{ employee: employee.name }] : []),
-        ],
-      }),
-
-      // Remove / unassign from active Appointments
-      Appointment.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          { staffId: employee._id },
-          ...(employee.name ? [{ staff: employee.name }] : []),
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-        ],
-      }),
-
-      // Remove / unassign from active Tasks
-      Task.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ assignedTo: employee.employeeId }] : []),
-          ...(employee.name ? [{ assignedTo: employee.name }] : []),
-          ...(employee.email ? [{ assignedToEmail: employee.email }] : []),
-        ],
-      }),
-    ]);
+    // Keep operational history and revoke access before removing the directory entry.
+    await User.deleteOne({ tenantId: req.tenantId, role: "EMPLOYEE", email: employee.email });
+    await Employee.deleteOne({ _id: employee._id, tenantId: req.tenantId });
 
     return res.status(200).json({
       success: true,
-      message: `Employee ${employee.name} offboarded and removed from all active clusters. All historical records archived in Settings.`,
+      message: `Employee ${employee.name} offboarded. Historical records have been retained.`,
       archivedId: archivedDoc._id,
       archivedCounts: {
         payroll: payrolls.length,
@@ -668,8 +608,8 @@ router.delete("/:id", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("❌ Cascade Delete Employee Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("❌ Cascade Delete Employee Error.");
+    return res.status(500).json({ success: false, message: "Could not process the employee record. Check the details and try again." });
   }
 });
 
@@ -679,6 +619,16 @@ router.delete("/:id", async (req, res) => {
 // ==========================================
 const handleUpdateEmployee = async (req, res) => {
   try {
+    const current = await Employee.findOne({ _id: req.params.id, tenantId: req.tenantId });
+    if (!current) return res.status(404).json({ success: false, message: "Employee not found." });
+    delete req.body.employeeId;
+    if (req.body.email !== undefined && req.body.email.trim().toLowerCase() !== current.email) {
+      const email = req.body.email.trim().toLowerCase();
+      if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email) || await User.exists({ email })) {
+        return res.status(400).json({ success: false, message: "Enter a valid, unused email." });
+      }
+      req.body.email = email;
+    }
     const updated = await Employee.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -703,6 +653,8 @@ const handleUpdateEmployee = async (req, res) => {
     // Keep login User record synchronized
     if (updated.email) {
       const userUpdates = {};
+      if (req.body.status) userUpdates.status = updated.status;
+      if (req.body.email) userUpdates.email = updated.email;
       if (req.body.name) userUpdates.name = req.body.name.trim();
       if (req.body.phone !== undefined) userUpdates.phone = req.body.phone;
       if (req.body.role) userUpdates.jobTitle = req.body.role;
@@ -711,9 +663,9 @@ const handleUpdateEmployee = async (req, res) => {
 
       if (Object.keys(userUpdates).length > 0) {
         await User.updateOne(
-          { email: updated.email, tenantId: req.tenantId },
+          { email: current.email, role: "EMPLOYEE", tenantId: req.tenantId },
           { $set: userUpdates }
-        ).catch(() => {});
+        );
       }
     }
 
@@ -724,11 +676,11 @@ const handleUpdateEmployee = async (req, res) => {
       data: updated,
     });
   } catch (error) {
-    console.error("❌ Update Employee Error:", error);
+    console.error("❌ Update Employee Error.");
 
     return res.status(400).json({
       success: false,
-      message: error.message,
+      message: "Could not process the employee record. Check the details and try again.",
     });
   }
 };

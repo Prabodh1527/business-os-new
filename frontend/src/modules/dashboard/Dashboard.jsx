@@ -1,22 +1,7 @@
 // frontend/src/modules/dashboard/Dashboard.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Brain,
-  IndianRupee,
-  Users,
-  AlertTriangle,
-  Clock,
-  Sparkles,
-  Calendar,
-  Package,
-  TrendingUp,
-  Plus,
-  ArrowRight,
-  ExternalLink,
-  ShieldCheck,
-  Zap,
-} from "lucide-react";
+import { Brain, IndianRupee, Users, AlertTriangle, Clock, Sparkles, Calendar, Package, TrendingUp, Plus, ArrowRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchDashboardAnalytics } from "@/api/analytics.api";
 import API from "@/api/axios";
@@ -31,6 +16,7 @@ import InventoryAlerts from "@/components/dashboard/InventoryAlerts";
 export default function Dashboard() {
   const { token, user } = useAuth();
 
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [business, setBusiness] = useState(null);
 
@@ -46,7 +32,7 @@ export default function Dashboard() {
       totalAppointments: 0,
       totalStockValue: 0,
       totalProducts: 0,
-      healthScore: 50,
+      healthScore: 0,
     },
     monthlyRevenue: [],
     recentActivities: [],
@@ -76,6 +62,7 @@ export default function Dashboard() {
           }
         }
       } catch (err) {
+        if (isMounted) setError("We could not load your dashboard. Check your connection and try again.");
         console.error("Dashboard data load error:", err);
       } finally {
         if (isMounted) {
@@ -91,13 +78,15 @@ export default function Dashboard() {
     };
   }, [token]);
 
+  if (error) return <div role="alert" className="rounded-2xl bg-slate-900 p-6 text-slate-200">{error} <button onClick={() => window.location.reload()} className="text-indigo-300">Retry</button></div>;
+
   const { summary, lowStockItems, monthlyRevenue, recentActivities, upcomingAppointments } = analytics;
 
   const isFreshWorkspace =
     summary.totalRevenue === 0 &&
     summary.totalCustomers === 0 &&
     summary.totalAppointments === 0 &&
-    summary.lowStockCount === 0;
+    summary.totalProducts === 0 && summary.totalInvoices === 0;
 
   const businessName = business?.companyName || "Your Enterprise";
   const businessType = business?.businessType || "Multi-Service Business";
@@ -110,13 +99,13 @@ export default function Dashboard() {
     return "Good evening";
   };
 
-  const healthScore = summary.healthScore || (isFreshWorkspace ? 0 : 75);
+  const healthScore = summary.healthScore ?? 0;
 
   const stats = [
     {
       title: "Collected Revenue",
       value: `₹${summary.totalRevenue.toLocaleString("en-IN")}`,
-      change: `${summary.paidInvoicesCount || 0} invoices settled`,
+      change: `${summary.paidInvoicesCount || 0} invoice${summary.paidInvoicesCount === 1 ? "" : "s"} settled`,
       icon: IndianRupee,
       color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
       accent: "text-emerald-400",
@@ -125,7 +114,7 @@ export default function Dashboard() {
     {
       title: "Pending Receivables",
       value: `₹${summary.pendingInvoicesAmount.toLocaleString("en-IN")}`,
-      change: `${summary.pendingInvoicesCount} unpaid invoices`,
+      change: `${summary.pendingInvoicesCount} unpaid invoice${summary.pendingInvoicesCount === 1 ? "" : "s"}`,
       icon: Clock,
       color: "bg-amber-500/10 text-amber-400 border-amber-500/20",
       accent: summary.pendingInvoicesAmount > 0 ? "text-amber-400" : "text-slate-400",
@@ -185,7 +174,7 @@ export default function Dashboard() {
                 <span>{businessType}</span>
               </span>
               <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live System
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Connected
               </span>
             </div>
 
@@ -250,7 +239,7 @@ export default function Dashboard() {
                 {isFreshWorkspace ? "—" : healthScore}
               </h2>
               <p className="text-[10px] text-slate-400 font-medium">
-                {healthScore >= 80 ? "Optimal Tier" : healthScore >= 60 ? "Stable Tier" : "Needs Attention"}
+                {isFreshWorkspace ? "No data yet" : healthScore >= 80 ? "Optimal" : healthScore >= 60 ? "Stable" : "Needs attention"}
               </p>
             </div>
 

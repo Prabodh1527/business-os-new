@@ -39,7 +39,7 @@ const payrollSchema = new mongoose.Schema({
   // Status workflow: Draft → Calculated → Approved → Paid
   status: {
     type: String,
-    enum: ["Draft", "Calculated", "Approved", "Paid", "Pending"],
+    enum: ["Draft", "Calculated", "Reviewed", "Approved", "Paid", "Pending"],
     default: "Draft",
   },
   // Approval / payment

@@ -1,20 +1,7 @@
+import { notify } from "@/utils/notice";
 // frontend/src/modules/crm/CustomerProfile.jsx
 import { useState, useEffect } from "react";
-import {
-  ArrowLeft,
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  Calendar,
-  BadgeCheck,
-  Edit,
-  Trash2,
-  Clock3,
-  IndianRupee,
-  CalendarDays,
-  NotebookPen,
-} from "lucide-react";
+import { ArrowLeft, User, Phone, Mail, MapPin, Calendar, BadgeCheck, Edit, Trash2, NotebookPen } from "lucide-react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { fetchCustomerById, deleteCustomer } from "@/api/customer.api";
@@ -25,6 +12,7 @@ export default function CustomerProfile() {
   const navigate = useNavigate();
   const { token } = useAuth();
 
+  const [history,setHistory] = useState({appointments:[],invoices:[]});
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
@@ -36,6 +24,7 @@ export default function CustomerProfile() {
         const res = await fetchCustomerById(customerId, token);
         if (res.success) {
           setCustomer(res.customer || res.data);
+          if(res.history) setHistory(res.history);
         }
       } catch (err) {
         console.error("Error loading profile:", err);
@@ -52,11 +41,12 @@ export default function CustomerProfile() {
         await deleteCustomer(customerId, token);
         navigate("/crm");
       } catch (err) {
-        alert(err.message || "Failed to delete customer");
+        notify(err.message || "Failed to delete customer");
       }
     }
   };
 
+  if (!customerId) return <Link to="/crm" className="text-indigo-300">Choose a customer from the directory</Link>;
   if (loading) {
     return <div className="p-8 text-center text-slate-400">Loading customer profile...</div>;
   }
@@ -73,12 +63,12 @@ export default function CustomerProfile() {
   }
 
   const formattedAddress = typeof customer.address === "object"
-    ? `${customer.address?.street || ""} ${customer.address?.city || ""} ${customer.address?.state || ""}`.trim() || "Address not provided"
+    ? `${customer.address?.street || ""} ${customer.address?.city || ""} ${customer.address?.state || ""} ${customer.address?.postalCode || ""} ${customer.address?.country || ""}`.trim() || "Address not provided"
     : customer.address || "Address not provided";
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <Link
             to="/crm"
@@ -91,7 +81,9 @@ export default function CustomerProfile() {
           <p className="mt-1 text-slate-400">Comprehensive customer records and history.</p>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
+          <Link className="rounded-xl bg-indigo-600 px-4 py-2 text-white" to={"/appointments/booking?customer="+customer._id}>Book appointment</Link>
+          <Link className="rounded-xl border border-slate-600 px-4 py-2" to={"/billing/create?customer="+customer._id}>Create invoice</Link>
           <button
             onClick={handleDelete}
             className="flex items-center gap-2 rounded-xl border border-red-500/30 px-4 py-2 text-red-400 hover:bg-red-500/10"
@@ -118,7 +110,7 @@ export default function CustomerProfile() {
 
           <div className="flex-1">
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold text-white">{customer.name}</h2>
+              <h2 className="text-2xl font-bold text-white">{customer.name}</h2>{customer.segment && <span className="text-indigo-300">{customer.segment}</span>}
               <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-400">
                 <BadgeCheck size={14} className="mr-1 inline" />
                 {customer.status || "ACTIVE"}
@@ -168,6 +160,7 @@ export default function CustomerProfile() {
             <NotebookPen size={16} className="mr-2 inline" />
             Notes
           </button>
+          <button onClick={()=>setActiveTab("history")} className={"rounded-xl px-4 py-2 text-sm "+(activeTab==="history"?"bg-indigo-600 text-white":"text-slate-400")}>Activity</button>
         </div>
 
         <div className="p-6">
@@ -195,6 +188,20 @@ export default function CustomerProfile() {
             </div>
           )}
 
+          {activeTab === "history" && <div className="grid gap-6 md:grid-cols-2">
+            <section><h3 className="mb-2 font-semibold">Recent appointments</h3>
+              {history.appointments.length === 0 && <p className="text-sm text-slate-400">No linked appointments yet.</p>}
+              {history.appointments.map(row=><Link key={row._id} className="block border-b border-slate-700 py-3 text-sm text-indigo-300" to={"/appointments/details?id="+row._id}>
+                {row.service}<span className="block text-slate-400">{row.date} · {row.time} · {row.status}</span>
+              </Link>)}
+            </section>
+            <section><h3 className="mb-2 font-semibold">Recent invoices</h3>
+              {history.invoices.length === 0 && <p className="text-sm text-slate-400">No linked invoices yet.</p>}
+              {history.invoices.map(row=><Link key={row._id} className="block border-b border-slate-700 py-3 text-sm text-indigo-300" to={"/billing/invoices/"+row._id}>
+                {row.invoiceNumber}<span className="block text-slate-400">{row.status} · {row.currency} {row.grandTotal} · Due {row.balanceDue}</span>
+              </Link>)}
+            </section>
+          </div>}
           {activeTab === "notes" && (
             <div>
               <h3 className="mb-3 text-lg font-semibold text-white">Staff Notes</h3>

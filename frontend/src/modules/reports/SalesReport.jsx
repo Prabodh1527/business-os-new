@@ -1,16 +1,7 @@
-import { useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  TrendingUp,
-  BarChart3,
-  Users,
-  CreditCard,
-  Download,
-  Calendar,
-  ExternalLink,
-  RefreshCw,
-  Award,
-} from 'lucide-react';
+import { ExternalLink, RefreshCw, Award } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchReportSummary } from '@/api/report.api';
 import SalesChart from '@/components/charts/SalesChart';
@@ -33,9 +24,7 @@ export default function SalesReport() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const rev = data?.revenue || {};
   const totalSales = rev.totalRevenue || 0;

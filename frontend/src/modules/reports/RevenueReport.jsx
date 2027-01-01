@@ -1,17 +1,7 @@
-import { useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  IndianRupee,
-  ArrowDown,
-  ArrowUp,
-  Download,
-  Calendar,
-  CreditCard,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  RefreshCw,
-} from 'lucide-react';
+import { Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchReportSummary } from '@/api/report.api';
 import RevenueChart from '@/components/charts/RevenueChart';
@@ -34,9 +24,7 @@ export default function RevenueReport() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const rev = data?.revenue || {};
   const totalRevenue = rev.totalRevenue || 0;

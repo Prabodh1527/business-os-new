@@ -48,7 +48,8 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "Active",
     },
-    resetOtp: String,
+    sessionVersion: { type: Number, default: 0 },
+    resetOtp: { type: String, select: false },
     resetOtpExpire: Date,
     telegramChatId: {
       type: String,

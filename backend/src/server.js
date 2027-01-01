@@ -2,17 +2,12 @@ import "dotenv/config";
 
 import express from "express";
 import cors from "cors";
-import dns from "node:dns";
-import nodemailer from "nodemailer";
-
-// Force Node.js to use Google & Cloudflare DNS for SRV lookup
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
-
 // Database connection
 import connectDB from "./config/db.js";
-import { createTransporter } from "./utils/email.js";
+import { mail } from "./services/mail.js";
 
 // Import route handlers
+import fileRoutes from "./routes/file.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import invoiceRoutes from "./routes/invoice.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
@@ -41,8 +36,8 @@ import { startTelegramScheduler } from "./services/telegramScheduler.service.js"
 
 // Connect to Master MongoDB is handled in startServer()
 
-const app = express();
-const PORT = process.env.PORT || 5000;
+export const app = express();
+const PORT = Number(process.env.PORT || 5000);
 
 // ==========================================
 // CORS
@@ -50,8 +45,9 @@ const PORT = process.env.PORT || 5000;
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, postman) or any origin in production
-      callback(null, true);
+      const allowed = (process.env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
+        .split(",").map(value => value.trim());
+      callback(null, !origin || allowed.includes(origin));
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -65,31 +61,33 @@ app.use(
     ],
   })
 );
-app.options("*", cors());
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+app.use(express.json({ limit: "2mb", verify(req, res, buffer) {
+  if (req.path.includes("/whatsapp/webhook/")) req.rawBody = buffer;
+} }));
+app.use(express.urlencoded({ extended: false }));
 
 // ==========================================
-// NODEMAILER VERIFY
-// ==========================================
-const startupTransporter = createTransporter();
-if (startupTransporter) {
-  startupTransporter.verify((error) => {
-    if (error) {
-      console.error("❌ Nodemailer Transporter Error:", error.message);
-    } else {
-      console.log("✅ SMTP Mailer is ready to send emails");
-    }
-  });
-} else {
-  console.warn("⚠️ SMTP credentials missing in server environment variables (SMTP_USER / SMTP_PASS)");
-}
+// Reject Mongo operators and dotted field paths before passing input to Mongoose.
+const unsafe = value => value && typeof value === "object" &&
+  Object.entries(value).some(([key, child]) => key.startsWith("$") || key.includes(".") || unsafe(child));
+app.use((req, res, next) => {
+  const handshake = /^\/(api\/)?whatsapp\/webhook\//.test(req.path) && req.method === "GET";
+  if (unsafe(req.body) || (!handshake && unsafe(req.query)) || Array.isArray(req.body)) {
+    return res.status(400).json({ success: false, message: "Invalid request fields." });
+  }
+  for (const field of ["tenantId", "companyId", "_id", "__v", "createdAt", "updatedAt"]) {
+    if (req.body) delete req.body[field];
+  }
+  next();
+});
 
 // ==========================================
 // API ROUTES
 // ==========================================
 // Auth
+app.use("/api/files", fileRoutes);
 app.use("/api/auth", authRoutes);
 
 // Core Modules
@@ -136,52 +134,9 @@ app.get("/api/health", (req, res) => {
   res.status(200).json({
     status: "ok",
     message: "Business OS Backend Server is running healthy!",
-    smtpConfigured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
-    smtpUser: process.env.SMTP_USER ? `${process.env.SMTP_USER.slice(0, 3)}***` : "none",
     timestamp: new Date().toISOString(),
   });
 });
-
-app.post("/api/health/test-email", async (req, res) => {
-  try {
-    const to = req.body.to || process.env.SMTP_USER;
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return res.status(400).json({
-        success: false,
-        message: "SMTP_USER or SMTP_PASS is missing in server environment variables.",
-      });
-    }
-
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
-    await transporter.verify();
-
-    await transporter.sendMail({
-      from: `"Business OS Test" <${process.env.SMTP_USER}>`,
-      to,
-      subject: "Business OS - Live Deployment Mail Test",
-      html: "<p>If you received this email, email delivery on your deployed cloud server is 100% operational!</p>",
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: `Test email sent successfully to ${to}`,
-    });
-  } catch (error) {
-    console.error("❌ Live SMTP test failure:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to deliver email through Gmail SMTP",
-    });
-  }
-});
-
 
 // ==========================================
 // 404 HANDLER
@@ -197,10 +152,10 @@ app.use((req, res) => {
 // GLOBAL ERROR HANDLER
 // ==========================================
 app.use((err, req, res, next) => {
-  console.error("❌ Global Server Error:", err.stack);
+  console.error("Request failed with status", err.status || 500);
   res.status(err.status || 500).json({
     success: false,
-    message: err.message || "Internal Server Error",
+    message: err.status === 413 ? "The upload exceeds the size limit." : "Request could not be processed.",
   });
 });
 
@@ -211,16 +166,20 @@ const startServer = async () => {
   try {
     // 1. Connect to MongoDB first
     await connectDB();
+    mail.verify().then(
+      () => console.log("SMTP authentication succeeded."),
+      error => console.warn(error.message)
+    );
 
     // 2. Start HTTP Listener
-    app.listen(PORT, async () => {
-      console.log(`🚀 Server running on http://localhost:${PORT}`);
+    const server = app.listen(PORT, process.env.HOST || undefined, async () => {
+      console.log(`🚀 Server running on http://localhost:${server.address().port}`);
 
       // 3. Initialize background services only after DB is live
       try {
         await initializeConnectedTelegramBots();
       } catch (err) {
-        console.warn("⚠️ Failed to start Telegram bots on launch:", err.message);
+        console.warn("⚠️ Failed to start Telegram bots on launch.");
       }
 
       startTelegramScheduler();
@@ -231,5 +190,5 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (process.env.NODE_ENV !== "test") startServer();
 

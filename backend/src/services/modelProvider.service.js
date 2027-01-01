@@ -59,7 +59,7 @@ export class ModelProviderService {
 
     try {
       const response = await fetch(url, {
-        method: "POST",
+        method: "POST", redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         signal: controller.signal,
@@ -92,6 +92,9 @@ export class ModelProviderService {
   static async callOllama({ ollamaUrl = "http://localhost:11434", modelName = "llama3:latest", prompt, conversationHistory = [] }) {
     const url = `${ollamaUrl}/api/chat`;
 
+    if (ollamaUrl !== (process.env.OLLAMA_URL || "http://localhost:11434")) {
+      throw new Error("Ollama endpoint is not configured on this server.");
+    }
     const messages = conversationHistory.map((m) => ({
       role: m.role || "user",
       content: m.content || m.text || "",
@@ -104,7 +107,7 @@ export class ModelProviderService {
 
     try {
       const response = await fetch(url, {
-        method: "POST",
+        method: "POST", redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: modelName,
@@ -163,7 +166,7 @@ INSTRUCTIONS:
     let failureNotice = null;
 
     // 1. Try Gemini if configured or env key exists
-    if (preferredProvider === "gemini" || process.env.GEMINI_API_KEY) {
+    if (preferredProvider === "gemini") {
       try {
         modelAnswer = await this.callGemini({
           apiKey: aiConfig.apiKey,
@@ -181,7 +184,7 @@ INSTRUCTIONS:
     }
 
     // 2. Try Ollama if preferred or Gemini was absent
-    if (!modelAnswer && (preferredProvider === "ollama" || aiConfig.ollamaUrl)) {
+    if (!modelAnswer && preferredProvider === "ollama") {
       try {
         modelAnswer = await this.callOllama({
           ollamaUrl: aiConfig.ollamaUrl || "http://localhost:11434",

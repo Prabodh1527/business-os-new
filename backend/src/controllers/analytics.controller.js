@@ -1,8 +1,5 @@
 // backend/src/controllers/analytics.controller.js
-import Invoice from "../models/invoice.model.js";
-import Customer from "../models/customer.model.js";
-import Inventory from "../models/inventory.model.js";
-import Appointment from "../models/appointment.model.js";
+import {getDetailedBusinessSnapshot, calculateBusinessHealth} from "../services/businessAnalyst.service.js";
 
 export const getDashboardAnalytics = async (req, res) => {
   try {
@@ -15,13 +12,9 @@ export const getDashboardAnalytics = async (req, res) => {
       });
     }
 
-    const [invoices, totalCustomers, inventoryItems, appointments] =
-      await Promise.all([
-        Invoice.find({ tenantId }).populate("customer", "name phone email").sort({ createdAt: -1 }),
-        Customer.countDocuments({ tenantId }),
-        Inventory.find({ tenantId }),
-        Appointment.find({ tenantId }).populate("customerId", "name phone").populate("assignedEmployeeId", "name").sort({ date: -1 }),
-      ]);
+    const {metrics, raw} = await getDetailedBusinessSnapshot(tenantId);
+    const {invoices, inventory:inventoryItems, appointments} = raw;
+    const totalCustomers = metrics.totalCustomers;
 
     let totalRevenue = 0;
     let pendingInvoicesAmount = 0;
@@ -55,11 +48,12 @@ export const getDashboardAnalytics = async (req, res) => {
         pendingInvoicesAmount += Math.max(0, balance);
       }
 
-      // Monthly aggregation
-      const invDate = inv.createdAt ? new Date(inv.createdAt) : new Date();
-      const monthName = months[invDate.getMonth()];
-      if (monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
-        monthlyRevenueMap[monthName] += paid > 0 ? paid : grandTotal;
+      if (!["PAID", "PARTIAL"].includes(inv.status)) return;
+      for (const receipt of inv.receipts()) {
+        const date = new Date(receipt.paidAt);
+        if (date.getUTCFullYear() === new Date().getUTCFullYear()) {
+          monthlyRevenueMap[months[date.getUTCMonth()]] += receipt.amount;
+        }
       }
     });
 
@@ -90,14 +84,7 @@ export const getDashboardAnalytics = async (req, res) => {
       }
     });
 
-    // Dynamic Health Score (0-100)
-    let healthScore = 40;
-    if (totalRevenue > 0) healthScore += 25;
-    if (paidInvoicesCount > 0) healthScore += 10;
-    if (totalCustomers > 0) healthScore += 15;
-    if (appointments.length > 0) healthScore += 10;
-    if (lowStockItems.length > 0) healthScore = Math.max(20, healthScore - 10);
-    healthScore = Math.min(100, healthScore);
+    const healthScore = calculateBusinessHealth(metrics).score;
 
     // Recent activity feed compiled from real database records
     const recentActivities = [];
@@ -116,8 +103,8 @@ export const getDashboardAnalytics = async (req, res) => {
     appointments.slice(0, 3).forEach((apt) => {
       recentActivities.push({
         type: "APPOINTMENT",
-        title: `Booking: ${apt.serviceName || "Service"}`,
-        subtitle: `${apt.customerId?.name || "Customer"} • ${apt.status || "Scheduled"}`,
+        title: `Booking: ${apt.service || "Service"}`,
+        subtitle: `${apt.customer?.name || "Customer"} • ${apt.status || "Scheduled"}`,
         time: apt.date || "Upcoming",
         timestamp: apt.createdAt ? new Date(apt.createdAt).getTime() : 0,
         color: "text-indigo-400",
@@ -139,12 +126,13 @@ export const getDashboardAnalytics = async (req, res) => {
 
     // Upcoming appointments
     const upcomingAppointments = appointments
-      .filter((a) => a.status !== "CANCELLED" && a.status !== "COMPLETED")
+      .filter((a) => a.date >= new Date().toISOString().slice(0, 10) && !["CANCELLED", "COMPLETED"].includes(a.status))
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
       .slice(0, 4)
       .map((a) => ({
         _id: a._id,
-        serviceName: a.serviceName || "Consultation",
-        customerName: a.customerId?.name || "Client",
+        serviceName: a.service || "Consultation",
+        customerName: a.customer?.name || "Client",
         date: a.date,
         time: a.startTime || a.time || "Scheduled",
         status: a.status || "CONFIRMED",

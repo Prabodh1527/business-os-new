@@ -1,19 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import {
-  ArrowRight,
-  Building2,
-  ShieldCheck,
-  Eye,
-  EyeOff,
-  Mail,
-  Lock,
-  AlertCircle,
-  Sparkles,
-  HelpCircle,
-  ChevronRight,
-  UserCheck,
-} from "lucide-react";
+import { ArrowRight, Building2, ShieldCheck, Eye, EyeOff, Mail, Lock, AlertCircle, Sparkles, HelpCircle, UserCheck } from "lucide-react";
 import AuthLayout from "@/layouts/AuthLayout";
 import { useAuth } from "@/context/AuthContext";
 
@@ -45,9 +32,10 @@ export default function Login() {
       ? "EMPLOYEE"
       : "OWNER";
 
-  const [mode, setMode] = useState(initialMode);
+  const mode = initialMode;
+  const savedEmail = role => localStorage.getItem(role === "EMPLOYEE" ? "bos_saved_employee_email" : "bos_saved_owner_email") || "";
   const [form, setForm] = useState({
-    email: "",
+    email: savedEmail(initialMode),
     password: "",
   });
   const [rememberEmail, setRememberEmail] = useState(true);
@@ -57,28 +45,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [showCredsHelp, setShowCredsHelp] = useState(false);
 
-  // Sync mode if query param changes
-  useEffect(() => {
-    if (roleQuery?.toUpperCase() === "EMPLOYEE" || roleQuery?.toUpperCase() === "STAFF") {
-      setMode("EMPLOYEE");
-    }
-  }, [roleQuery]);
-
-  // Load remembered email for active mode
-  useEffect(() => {
-    const storageKey = mode === "EMPLOYEE" ? "bos_saved_employee_email" : "bos_saved_owner_email";
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      setForm((prev) => ({ ...prev, email: saved }));
-    } else {
-      setForm((prev) => ({ ...prev, email: "" }));
-    }
-    setError("");
-    setRoleMismatchHint(false);
-  }, [mode]);
-
   const handleRoleSwitch = (newRole) => {
-    setMode(newRole);
+    setForm({ email: savedEmail(newRole), password: "" });
     setError("");
     setRoleMismatchHint(false);
     setSearchParams(newRole === "EMPLOYEE" ? { role: "employee" } : {});
@@ -121,6 +89,10 @@ export default function Login() {
       }
 
       const userRole = result.user?.role?.toUpperCase() || mode;
+      if (userRole === "OWNER" && !result.user?.onboardingCompleted) {
+        navigate("/onboarding", { replace: true });
+        return;
+      }
       const fromPath = location.state?.from?.pathname;
       if (fromPath) {
         navigate(fromPath, { replace: true });
@@ -134,29 +106,6 @@ export default function Login() {
       setError("Unable to connect to server. Please ensure backend is running.");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleQuickStaffPreview = async () => {
-    try {
-      const demoStaff = {
-        _id: "demo_staff_user",
-        name: "Staff Member",
-        email: "staff@business.com",
-        role: "EMPLOYEE",
-        department: "Operations",
-        employeeId: "EMP-001",
-      };
-      const previewToken = "preview_staff_token_" + Date.now();
-      localStorage.setItem("token", previewToken);
-      localStorage.setItem("user", JSON.stringify(demoStaff));
-      localStorage.setItem(
-        "business-os-auth",
-        JSON.stringify({ ...demoStaff, token: previewToken })
-      );
-      navigate("/employee/dashboard", { replace: true });
-    } catch (err) {
-      navigate("/employee/dashboard", { replace: true });
     }
   };
 
@@ -324,7 +273,7 @@ export default function Login() {
                 <p className="font-semibold text-white">How Staff Logins Work</p>
                 <p className="mt-1 text-slate-300 leading-relaxed">
                   When your employer registers you in the Business OS, a temporary password is generated.
-                  If the automatic welcome email hasn't reached your inbox yet, please ask your workspace administrator to share your temporary password, or use the instant preview below.
+                  If the automatic welcome email hasn't reached your inbox yet, please ask your workspace administrator to share your temporary password.
                 </p>
               </div>
             </div>
@@ -389,20 +338,7 @@ export default function Login() {
           )}
         </button>
 
-        {/* Quick Testing Bypass for Employee Login */}
-        {isEmployee && (
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleQuickStaffPreview}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 py-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-950/40 hover:border-emerald-500/50 transition"
-            >
-              <Sparkles size={14} className="text-emerald-400" />
-              <span>Preview Staff Portal directly (Instant Access)</span>
-            </button>
-          </div>
-        )}
-      </form>
+        </form>
 
       {/* Footer Links */}
       <div className="mt-6 flex items-center justify-between text-xs text-slate-400">

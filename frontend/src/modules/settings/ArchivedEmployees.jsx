@@ -1,24 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { notify } from "@/utils/notice";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Archive,
-  Users,
-  Search,
-  Eye,
-  RotateCcw,
-  Trash2,
-  Calendar,
-  FileText,
-  Clock,
-  IndianRupee,
-  ShieldCheck,
-  Download,
-  AlertTriangle,
-  CheckCircle,
-  X,
-  Loader2,
-  Briefcase
-} from "lucide-react";
+import { Archive, Users, Search, Eye, RotateCcw, Trash2, Calendar, FileText, Clock, X, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchArchivedEmployees,
@@ -42,7 +27,7 @@ export default function ArchivedEmployees() {
   // Modal for Viewing Single Archive Details
   const [selectedArchive, setSelectedArchive] = useState(null);
   const [activeModalTab, setActiveModalTab] = useState("PAYROLL"); // PAYROLL, ATTENDANCE, LEAVES, TASKS
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [, setDetailLoading] = useState(false);
 
   const loadArchives = useCallback(async () => {
     if (!token) return;
@@ -57,9 +42,7 @@ export default function ArchivedEmployees() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadArchives();
-  }, [loadArchives]);
+  usePageLoad(loadArchives, loadArchives);
 
   // Open Full Archive Detail Modal
   const openArchiveDetails = async (id) => {
@@ -69,7 +52,7 @@ export default function ArchivedEmployees() {
       const res = await fetchArchivedEmployeeById(id, token);
       setSelectedArchive(res.archivedEmployee || res.data);
     } catch (err) {
-      alert(err.message || "Failed to load full archive record.");
+      notify(err.message || "Failed to load full archive record.");
     } finally {
       setDetailLoading(false);
     }
@@ -89,6 +72,7 @@ export default function ArchivedEmployees() {
     setSuccessMsg("");
     try {
       const res = await restoreArchivedEmployee(archive._id, token);
+      if (res.temporaryPassword) window.prompt("Login restored. Copy this temporary password now and share it privately.", res.temporaryPassword);
       setSuccessMsg(res.message || "Employee successfully restored.");
       if (selectedArchive?._id === archive._id) setSelectedArchive(null);
       await loadArchives();
@@ -274,7 +258,7 @@ export default function ArchivedEmployees() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredArchives.map((a) => (
+                <PagedRows rows={filteredArchives}>{(a) => (
                   <tr key={a._id} className="transition hover:bg-slate-800/40">
                     <td className="px-5 py-4 font-semibold text-white">
                       {a.name}
@@ -333,7 +317,7 @@ export default function ArchivedEmployees() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )}</PagedRows>
               </tbody>
             </table>
           </div>

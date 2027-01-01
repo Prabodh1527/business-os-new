@@ -1,15 +1,7 @@
-import { useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Package,
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
-  ExternalLink,
-  RefreshCw,
-  Boxes,
-  ShieldAlert,
-} from 'lucide-react';
+import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchReportSummary } from '@/api/report.api';
 import InventoryChart from '@/components/charts/InventoryChart';
@@ -32,9 +24,7 @@ export default function InventoryReport() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const inv = data?.inventory || {};
   const totalValue = inv.totalStockValue || 0;

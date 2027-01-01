@@ -1,22 +1,12 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { notify } from "@/utils/notice";
+import { useSearchParams } from "react-router-dom";
+import { useMasterOptions } from "@/hooks/useMasterOptions";
+import PagedRows from "@/components/common/PagedRows";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
-import {
-  Receipt,
-  Plus,
-  Search,
-  Download,
-  IndianRupee,
-  CheckCircle2,
-  Clock,
-  Printer,
-  CreditCard,
-  FileText,
-  Trash2,
-  Send,
-  MessageSquare,
-  Pencil,
-} from "lucide-react";
+import { Receipt, Plus, Search, Download, IndianRupee, CheckCircle2, Clock, FileText, Trash2, Send, MessageSquare, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchInvoices,
@@ -32,7 +22,13 @@ export default function Invoices() {
 
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [through, setThrough] = useState("");
+  const [oldest, setOldest] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
+  const methods = useMasterOptions("Payment Method");
+  const [queryParams] = useSearchParams();
+  const [search, setSearch] = useState(queryParams.get("q") || "");
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
   // Payment Modal State
@@ -58,9 +54,7 @@ export default function Invoices() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadInvoices();
-  }, [loadInvoices]);
+  usePageLoad(loadInvoices, loadInvoices);
 
   // Aggregated KPI Stats
   const stats = useMemo(() => {
@@ -109,22 +103,22 @@ export default function Invoices() {
         : paymentModal.invoice.grandTotal;
 
     if (isNaN(amountNum) || amountNum <= 0) {
-      alert("Please enter a valid amount greater than 0.");
+      notify("Please enter a valid amount greater than 0.");
       return;
     }
 
     if (amountNum > balance) {
-      alert(`Payment cannot exceed the outstanding balance (₹${balance}).`);
+      notify(`Payment cannot exceed the outstanding balance (₹${balance}).`);
       return;
     }
 
     setSubmittingPayment(true);
     try {
-      await recordInvoicePayment(paymentModal.invoice._id, amountNum, token);
+      await recordInvoicePayment(paymentModal.invoice._id, amountNum, token, paymentModal.method);
       setPaymentModal({ open: false, invoice: null, amount: "" });
       await loadInvoices();
     } catch (err) {
-      alert(err.message || "Failed to record payment.");
+      notify(err.message || "Failed to record payment.");
     } finally {
       setSubmittingPayment(false);
     }
@@ -136,7 +130,7 @@ export default function Invoices() {
       await updateInvoiceStatus(id, newStatus, token);
       await loadInvoices();
     } catch (err) {
-      alert(err.message || "Failed to update status.");
+      notify(err.message || "Failed to update status.");
     }
   };
 
@@ -147,13 +141,13 @@ export default function Invoices() {
       await deleteInvoice(id, token);
       setInvoices((prev) => prev.filter((i) => i._id !== id));
     } catch (err) {
-      alert(err.message || "Failed to delete invoice");
+      notify(err.message || "Failed to delete invoice");
     }
   };
 
   // Export Table to CSV
   const exportToCSV = () => {
-    if (invoices.length === 0) return alert("No invoices available to export.");
+    if (filteredInvoices.length === 0) return notify("No invoices available to export.");
 
     const headers = [
       "Invoice Number",
@@ -166,7 +160,7 @@ export default function Invoices() {
       "Status",
     ];
 
-    const rows = invoices.map((inv) => [
+    const rows = filteredInvoices.map((inv) => [
       inv.invoiceNumber,
       `"${inv.customer?.name || ""}"`,
       `"${inv.createdAt ? inv.createdAt.slice(0, 10) : ""}"`,
@@ -193,7 +187,7 @@ export default function Invoices() {
     try {
       await downloadInvoicePdf(selectedInvoice._id, selectedInvoice.invoiceNumber, token);
     } catch (err) {
-      alert("Failed to download invoice PDF: " + err.message);
+      notify("Failed to download invoice PDF: " + err.message);
     }
   };
 
@@ -205,9 +199,9 @@ export default function Invoices() {
 
     try {
       const res = await emailInvoice(invoice._id, emailPrompt.trim(), token);
-      alert(res.message || "Invoice successfully emailed!");
+      notify(res.message || "Invoice successfully emailed!");
     } catch (err) {
-      alert("Failed to send invoice email: " + err.message);
+      notify("Failed to send invoice email: " + err.message);
     }
   };
 
@@ -215,7 +209,7 @@ export default function Invoices() {
   const handleWhatsAppShare = (inv) => {
     const phone = (inv.customer?.phone || "").replace(/[^0-9]/g, "");
     const isPaid = inv.status === "PAID";
-    const upiId = inv.upiId || "merchant@upi";
+    const upiId = inv.upiId === "merchant@upi" ? "" : inv.upiId;
     const dueStr = inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : "Due upon receipt";
     const balanceDue = inv.balanceDue !== undefined ? inv.balanceDue : inv.grandTotal;
 
@@ -229,7 +223,7 @@ export default function Invoices() {
       `💳 *Balance Due:* ₹${Number(balanceDue || 0).toLocaleString("en-IN")}\n` +
       `📊 *Status:* ${isPaid ? "✅ PAID IN FULL" : "🔴 PAYMENT DUE"}\n` +
       `🗓️ *Due Date:* ${dueStr}\n\n` +
-      (!isPaid
+      (!isPaid && !upiId ? "" : !isPaid
         ? `📲 *Quick UPI Payment:* Pay to UPI ID \`${upiId}\` or scan our counter QR code.\n\n`
         : "🎉 *Thank you for your payment!*\n\n") +
       `_Please reply to this message if you have any questions._`;
@@ -240,12 +234,15 @@ export default function Invoices() {
     window.open(url, "_blank");
   };
 
-
-  const filteredInvoices = invoices.filter(
-    (inv) =>
-      inv.invoiceNumber?.toLowerCase().includes(search.toLowerCase()) ||
-      inv.customer?.name?.toLowerCase().includes(search.toLowerCase())
-  );
+  const query = search.trim().toLowerCase();
+  const filtering = query || from || through || statusFilter;
+  const filteredInvoices = invoices.filter(inv => {
+    const day = inv.createdAt?.slice(0, 10);
+    return (!query || [inv.invoiceNumber, inv.customer?.name, inv.customer?.phone]
+      .some(value => String(value || "").toLowerCase().includes(query))) &&
+      (!statusFilter || getComputedStatus(inv) === statusFilter) &&
+      (!from || day >= from) && (!through || day <= through);
+  }).sort((a, b) => (oldest ? 1 : -1) * (a.createdAt || "").localeCompare(b.createdAt || ""));
 
   return (
     <div className="space-y-6">
@@ -337,7 +334,22 @@ export default function Invoices() {
         </div>
       </div>
 
-      {/* Invoices Table */}
+      <div className="flex items-center flex-wrap gap-3 text-sm text-slate-400">
+          <select aria-label="Invoice status" className="bg-slate-900 border rounded px-2 py-1" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            <option value="">All statuses</option>
+            {[...new Set(invoices.map(getComputedStatus))].sort().map(status => <option key={status}>{status}</option>)}
+          </select>
+          <select aria-label="Invoice order" className="bg-slate-900 border rounded px-2 py-1" value={String(oldest)} onChange={e => setOldest(e.target.value === "true")}>
+            <option value="false">Newest first</option><option value="true">Oldest first</option>
+          </select>
+          <label>From <input type="date" className="bg-transparent border rounded px-2 py-1" value={from} max={through} onChange={e => setFrom(e.target.value)} /></label>
+          <label>Through <input type="date" className="bg-transparent border rounded px-2 py-1" value={through} min={from} onChange={e => setThrough(e.target.value)} /></label>
+          {from && through && from > through && <span role="alert">Choose an end date on or after the start date.</span>}
+          <span>{filteredInvoices.length} of {invoices.length} invoices</span>
+          {(filtering || oldest) && <button type="button" className="text-indigo-300" onClick={() => {
+            setSearch(""); setFrom(""); setThrough(""); setOldest(false); setStatusFilter("");
+          }}>Reset filters</button>}
+        </div>
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
         {loading ? (
           <div className="p-12 text-center text-slate-400">Loading invoices...</div>
@@ -346,11 +358,11 @@ export default function Invoices() {
             <FileText size={36} className="mb-3 text-slate-600" />
             <h3 className="text-lg font-semibold text-white">No invoices found</h3>
             <p className="mt-1 max-w-sm text-sm text-slate-400">
-              {search
+              {filtering
                 ? "No invoice matches your search filter."
                 : "You haven't generated any invoices yet."}
             </p>
-            {!search && (
+            {!filtering && (
               <Link
                 to="/billing/create"
                 className="mt-5 flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
@@ -373,7 +385,7 @@ export default function Invoices() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm">
-              {filteredInvoices.map((inv) => {
+              <PagedRows rows={filteredInvoices}>{(inv) => {
                 const status = getComputedStatus(inv);
                 const balanceDue =
                   inv.balanceDue !== undefined ? inv.balanceDue : inv.grandTotal;
@@ -411,19 +423,19 @@ export default function Invoices() {
                             : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                         }`}
                       >
-                        <option value="PENDING" className="bg-slate-900 text-amber-400">
+                        <option disabled={inv.amountPaid > 0} value="PENDING" className="bg-slate-900 text-amber-400">
                           PENDING
                         </option>
-                        <option value="PARTIAL" className="bg-slate-900 text-blue-400">
+                        <option disabled value="PARTIAL" className="bg-slate-900 text-blue-400">
                           PARTIAL
                         </option>
                         <option value="PAID" className="bg-slate-900 text-emerald-400">
                           PAID
                         </option>
-                        <option value="OVERDUE" className="bg-slate-900 text-rose-400">
+                        <option disabled value="OVERDUE" className="bg-slate-900 text-rose-400">
                           OVERDUE
                         </option>
-                        <option value="CANCELLED" className="bg-slate-900 text-slate-400">
+                        <option disabled={inv.amountPaid > 0} value="CANCELLED" className="bg-slate-900 text-slate-400">
                           CANCELLED
                         </option>
                       </select>
@@ -436,6 +448,7 @@ export default function Invoices() {
                               open: true,
                               invoice: inv,
                               amount: balanceDue,
+                            method: inv.paymentMethod === "PENDING" ? "" : inv.paymentMethod,
                             })
                           }
                           className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20 transition"
@@ -487,7 +500,7 @@ export default function Invoices() {
                     </td>
                   </tr>
                 );
-              })}
+              }}</PagedRows>
 
             </tbody>
           </table>
@@ -507,14 +520,22 @@ export default function Invoices() {
             </p>
 
             <form onSubmit={handleRecordPayment} className="mt-4 space-y-4">
+              <label className="block text-xs text-slate-400">Payment method
+                <select required className="mt-1 w-full rounded-xl bg-slate-800 p-3 text-white" value={paymentModal.method || ""}
+                  onChange={e => setPaymentModal({ ...paymentModal, method: e.target.value })}>
+                  <option value="">Choose a method</option>
+                  {[...new Set([...(methods.length ? methods : ["Cash", "UPI", "Card", "Bank Transfer"]), paymentModal.method])]
+                    .filter(Boolean).map(method => <option key={method}>{method}</option>)}
+                </select>
+              </label>
               <div>
                 <label className="mb-1 block text-xs text-slate-400">
                   Payment Amount (₹)
                 </label>
                 <input
                   type="number"
-                  step="any"
-                  min="1"
+                  step="0.01"
+                  min="0.01"
                   required
                   value={paymentModal.amount}
                   onChange={(e) =>
@@ -656,12 +677,12 @@ export default function Invoices() {
               </table>
 
               <div className="flex justify-between items-end border-t border-slate-200 pt-4">
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                {selectedInvoice.balanceDue > 0 && selectedInvoice.upiId && selectedInvoice.upiId !== "merchant@upi" && (<div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <QRCodeSVG
                     value={`upi://pay?pa=${
-                      selectedInvoice.upiId || "merchant@upi"
+                      encodeURIComponent(selectedInvoice.upiId)
                     }&pn=${encodeURIComponent(
-                      selectedInvoice.customer?.name || "Merchant"
+                      "Merchant"
                     )}&am=${
                       selectedInvoice.balanceDue !== undefined
                         ? selectedInvoice.balanceDue
@@ -672,10 +693,10 @@ export default function Invoices() {
                   <div className="text-xs">
                     <p className="font-bold text-slate-800">Scan & Pay (UPI)</p>
                     <p className="text-slate-500">
-                      ID: {selectedInvoice.upiId || "merchant@upi"}
+                      ID: {selectedInvoice.upiId}
                     </p>
                   </div>
-                </div>
+                </div>)}
 
                 <div className="w-52 text-right space-y-1 text-xs">
                   <div className="flex justify-between text-slate-500">

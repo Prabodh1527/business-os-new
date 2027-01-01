@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Bell, Search, Settings, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -20,9 +21,7 @@ export default function EmployeeTopbarActions({ showSearch = true }) {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadUnread();
-  }, [loadUnread]);
+  usePageLoad(loadUnread, loadUnread);
 
   const handleLogout = () => {
     signOut();
@@ -44,9 +43,9 @@ export default function EmployeeTopbarActions({ showSearch = true }) {
         </div>
       ) : null}
 
-      <Link to="/employee/ai" title="AI Staff Copilot" className="rounded-xl border border-slate-800 bg-slate-900 p-2.5 transition hover:border-indigo-500 hover:bg-slate-800">
+      {!user?.disabled?.includes("ai") && <Link to="/employee/ai" title="AI Staff Copilot" className="rounded-xl border border-slate-800 bg-slate-900 p-2.5 transition hover:border-indigo-500 hover:bg-slate-800">
         <Sparkles size={17} className="text-indigo-400" />
-      </Link>
+      </Link>}
 
       <Link to="/employee/notifications" title="Notifications" className="relative rounded-xl border border-slate-800 bg-slate-900 p-2.5 transition hover:border-indigo-500 hover:bg-slate-800">
         <Bell size={17} />
@@ -58,7 +57,7 @@ export default function EmployeeTopbarActions({ showSearch = true }) {
       </Link>
 
       <div className="relative">
-        <button onClick={() => setOpen((prev) => !prev)} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
+        <button aria-label="Employee account" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-semibold text-white">
             {user?.name?.[0] || "E"}
           </div>

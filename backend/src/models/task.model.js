@@ -7,6 +7,7 @@ const taskSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    assignedEmployeeId: { type:String, default:"" },
     assignedTo: {
       type: String,
       default: "Unassigned",
@@ -30,7 +31,7 @@ const taskSchema = new mongoose.Schema(
     },
     priority: {
       type: String,
-      enum: ["Low", "Medium", "High", "Urgent"],
+      trim: true, maxlength: 80,
       default: "Medium",
     },
     dueDate: {

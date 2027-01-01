@@ -1,24 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Plus,
-  Search,
-  Trash2,
-  X,
-  Save,
-  Settings2,
-  Pencil,
-  Loader2,
-  Cake,
-  Send,
-  Image,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { Plus, Search, Trash2, X, Save, Settings2, Pencil, Loader2, Cake, Image, Sparkles, Upload } from "lucide-react";
 import API from "@/api/axios";
 
 const masterTypes = [
   "Services",
+  "Service Category",
   "Product Category",
   "Expense Category",
   "Employee Role",
@@ -34,8 +22,27 @@ const masterTypes = [
   "Birthday & Anniversary Wishes",
 ];
 
+const destinations = {
+  Services: ["Book appointment","/appointments/booking"],
+  "Service Category": ["Appointments","/appointments"],
+  "Appointment Status": ["Appointments","/appointments"],
+  "Customer Segment": ["Customers","/crm"],
+  "Employee Role": ["Employees","/employees"],
+  Departments: ["Employees","/employees"],
+  "Payment Method": ["Billing","/billing/create"],
+  Tax: ["Billing","/billing/create"],
+  "Supplier Category": ["Suppliers","/inventory/suppliers"],
+  "Product Category": ["Products","/inventory/products"],
+  "Units of Measurement": ["New product","/inventory/create"],
+  "Expense Category": ["Expenses","/billing/expenses"],
+  "Task Priority": ["Tasks","/employees/tasks"],
+  "Leave Type": ["Leave approvals","/employees/leaves"],
+  "Birthday & Anniversary Wishes": ["Employees","/employees"],
+};
+
 const emptyForm = {
   type: "Services",
+  category: "", price: "0", duration: "30", rate: "",
   name: "",
   details: "",
   photoUrl: "",
@@ -45,6 +52,8 @@ const emptyForm = {
 function Masters() {
   const [masters, setMasters] = useState([]);
   const [search, setSearch] = useState("");
+  const [visibility, setVisibility] = useState("Active");
+  const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("All");
 
   const [showForm, setShowForm] = useState(false);
@@ -68,7 +77,7 @@ function Masters() {
       setLoading(true);
       setError("");
 
-      const response = await API.get("/masters");
+      const response = await API.get("/masters?includeInactive=true");
 
       const data = response.data?.data || [];
 
@@ -100,12 +109,10 @@ function Masters() {
     }
   };
 
-  useEffect(() => {
-    fetchMasters();
-  }, []);
+  usePageLoad(fetchMasters);
 
   const handleClearAllMasters = async () => {
-    if (!window.confirm("Are you sure you want to clear all master entries? This action cannot be undone.")) {
+    if (!window.confirm("Deactivate all master entries? Existing records will be kept. Add an entry again to restore it.")) {
       return;
     }
     try {
@@ -114,8 +121,9 @@ function Masters() {
       setSuccess("");
 
       await API.delete("/masters/clear-all");
-      setMasters([]);
-      setSuccess("All master entries have been cleared successfully.");
+      setMasters(rows => rows.map(row => ({...row, isActive:false})));
+      setVisibility("Inactive");
+      setSuccess("All master entries have been deactivated successfully.");
     } catch (err) {
       console.error("Failed to clear masters:", err);
       setError(err.response?.data?.message || "Failed to clear masters.");
@@ -141,7 +149,7 @@ function Masters() {
 
   const openAddForm = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({...emptyForm, type: filter === "All" ? "Services" : filter});
     setError("");
     setSuccess("");
     setShowForm(true);
@@ -159,6 +167,8 @@ function Masters() {
       type: item.type,
       name: item.name,
       details: item.details || valObj.message || "",
+      category: valObj.category || "", price: valObj.price ?? 0, duration: valObj.duration ?? 30,
+      rate: item.type === "Tax" ? (item.value ?? item.name.match(/\d+(?:\.\d+)?/)?.[0] ?? "0") : "",
       photoUrl: valObj.photoUrl || "",
       channel: valObj.channel || "Email",
     });
@@ -180,8 +190,8 @@ function Masters() {
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Please choose an image file under 5MB.");
+    if (file.size > 1024 * 1024) {
+      setError("Please choose an image file under 1MB.");
       return;
     }
     const reader = new FileReader();
@@ -229,7 +239,8 @@ function Masters() {
                 photoUrl: form.photoUrl?.trim() || "",
                 channel: form.channel || "Email",
               }
-            : trimmedDetails,
+            : form.type === "Services" ? { category: form.category, price: Number(form.price), duration: Number(form.duration) }
+            : form.type === "Tax" ? Number(form.rate) : trimmedDetails,
       };
 
       if (editingId) {
@@ -277,7 +288,8 @@ function Masters() {
             updatedAt: created.updatedAt,
           };
 
-          setMasters((previous) => [newItem, ...previous]);
+          setMasters((previous) => [newItem, ...previous.filter(row => row.id !== newItem.id)]);
+        setVisibility("Active"); setSearch(""); setFilter(form.type); setPage(1);
         }
 
         setSuccess("Master entry saved successfully.");
@@ -311,24 +323,16 @@ function Masters() {
 
     if (!item) return;
 
-    const confirmed = window.confirm(
-      `Remove "${item.name}" from ${item.type}?\n\nThis will deactivate the master entry.`
-    );
-
-    if (!confirmed) return;
+    if (item.isActive && !window.confirm("Deactivate " + item.name + "? Existing records will be preserved.")) return;
 
     try {
       setDeletingId(id);
       setError("");
       setSuccess("");
 
-      await API.delete(`/masters/${id}`);
-
-      setMasters((previous) =>
-        previous.filter((master) => master.id !== id)
-      );
-
-      setSuccess(`"${item.name}" was removed successfully.`);
+      await API.patch("/masters/" + id, {isActive: !item.isActive});
+      setMasters(rows => rows.map(row => row.id === id ? {...row, isActive: !item.isActive} : row));
+      setSuccess(item.name + (item.isActive ? " deactivated." : " restored."));
     } catch (err) {
       console.error("❌ Failed to delete master:", err);
 
@@ -356,26 +360,27 @@ function Masters() {
         !query ||
         item.name.toLowerCase().includes(query) ||
         item.type.toLowerCase().includes(query) ||
-        item.details.toLowerCase().includes(query);
+        item.details.toLowerCase().includes(query) || item.value?.category?.toLowerCase().includes(query);
 
-      return matchesType && matchesSearch;
+      return matchesType && matchesSearch && (visibility === "All" || item.isActive === (visibility === "Active"));
     });
-  }, [masters, search, filter]);
+  }, [masters, search, filter, visibility]);
 
   // ==========================================
   // COUNTS
   // ==========================================
-  const typeCounts = useMemo(() => {
-    const counts = {};
-
-    masterTypes.forEach((type) => {
-      counts[type] = masters.filter(
-        (item) => item.type === type
-      ).length;
-    });
-
-    return counts;
-  }, [masters]);
+  const pages = Math.max(1, Math.ceil(filteredMasters.length / 12));
+  const current = Math.min(page, pages);
+  const initialize = async () => {
+    if (!window.confirm("Add missing standard choices for payments, units, categories, roles, leave and tax? Your entries and inactive settings will stay unchanged.")) return;
+    setSaving(true);
+    try {
+      const {data} = await API.post("/masters/defaults");
+      await fetchMasters();
+      setSuccess(data.added + " new options added.");
+    } catch { setError("Could not add defaults. Please try again."); }
+    finally { setSaving(false); }
+  };
 
   return (
     <div className="space-y-6">
@@ -399,16 +404,17 @@ function Masters() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {masters.length > 0 && (
+          <button type="button" disabled={saving} onClick={initialize} className="text-sm text-indigo-300">Add missing defaults</button>
+          {masters.some(row => row.isActive) && (
             <button
               type="button"
               onClick={handleClearAllMasters}
               disabled={clearing}
               className="flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 font-medium text-xs sm:text-sm text-rose-400 hover:bg-rose-500/20 transition-all disabled:opacity-50"
-              title="Clear all master entries from your business database"
+              title="Deactivate all current options"
             >
               {clearing ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-              <span>{clearing ? "Clearing..." : "Clear All Data"}</span>
+              <span>{clearing ? "Clearing..." : "Deactivate all"}</span>
             </button>
           )}
 
@@ -490,7 +496,7 @@ function Masters() {
 
               <select
                 name="type"
-                value={form.type}
+                value={form.type} aria-label="Master type"
                 onChange={handleChange}
                 disabled={saving}
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none focus:border-indigo-500 disabled:opacity-50"
@@ -511,17 +517,33 @@ function Masters() {
 
               <input
                 type="text"
-                name="name"
+                name="name" aria-label="Master name"
                 value={form.name}
                 onChange={handleChange}
                 disabled={saving}
-                placeholder="e.g. Hair Spa"
+                placeholder="Enter a unique name"
                 required
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none placeholder:text-slate-600 focus:border-indigo-500 disabled:opacity-50"
               />
             </div>
 
-            {/* DETAILS / CELEBRATION MESSAGE */}
+            {form.type === "Services" && <label className="text-sm text-slate-300">Service category
+                <select name="category" value={form.category} onChange={handleChange} className="mt-2 w-full rounded-xl bg-slate-800 p-3">
+                  <option value="">Uncategorized</option>
+                  {[...new Set([...masters.filter(m => m.type === "Service Category" && m.isActive).map(m => m.name), form.category])].filter(Boolean).map(name => <option key={name}>{name}</option>)}
+                </select>
+              </label>}
+              {(form.type === "Services" ? [["price", "Price (₹)"], ["duration", "Duration (minutes)"]] :
+                form.type === "Tax" ? [["rate", "Tax rate (%)"]] : []).map(([name, label]) => (
+                <label key={name} className="text-sm text-slate-300">
+                  {label}
+                  <input required type="number" name={name} value={form[name]} onChange={handleChange}
+                    min={name === "duration" ? 1 : 0} max={name === "rate" ? 100 : undefined}
+                    step={name === "duration" ? 1 : "0.01"}
+                    className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white" />
+                </label>
+              ))}
+              {/* DETAILS / CELEBRATION MESSAGE */}
             <div className="md:col-span-2">
               <label className="mb-2 block text-sm font-medium text-slate-300">
                 {form.type === "Birthday & Anniversary Wishes"
@@ -551,7 +573,7 @@ function Masters() {
                   value={form.details}
                   onChange={handleChange}
                   disabled={saving}
-                  placeholder="e.g. ₹800 • 45 mins"
+                  placeholder="Optional description"
                   className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none placeholder:text-slate-600 focus:border-indigo-500 disabled:opacity-50"
                 />
               )}
@@ -700,58 +722,19 @@ function Masters() {
 
       {/* SEARCH + FILTER */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
-          <div className="relative min-w-0 flex-1 xl:max-w-md">
-            <Search
-              size={18}
-              className="absolute left-3 top-3 text-slate-500"
-            />
-
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search masters..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 py-2.5 pl-10 pr-4 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-500"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setFilter("All")}
-              className={`rounded-xl px-4 py-2 text-sm font-medium ${
-                filter === "All"
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              }`}
-            >
-              All
-              <span className="ml-2 text-xs opacity-70">
-                {masters.length}
-              </span>
-            </button>
-
-            {masterTypes.map((type) => (
-              <button
-                type="button"
-                key={type}
-                onClick={() => setFilter(type)}
-                className={`rounded-xl px-4 py-2 text-sm font-medium ${
-                  filter === type
-                    ? "bg-indigo-600 text-white"
-                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                }`}
-              >
-                {type}
-
-                {typeCounts[type] > 0 && (
-                  <span className="ml-2 text-xs opacity-70">
-                    {typeCounts[type]}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="relative flex-1 min-w-48"><Search size={16} className="absolute left-3 top-3 text-slate-400"/>
+            <input type="search" aria-label="Search masters" placeholder="Search masters..." className="w-full bg-slate-800 rounded-lg pl-10 py-2" value={search} onChange={e => {setSearch(e.target.value);setPage(1);}} />
+          </label>
+          <select aria-label="Filter master type" value={filter} onChange={e => {setFilter(e.target.value);setPage(1);}} className="max-w-full bg-slate-800 rounded-lg p-2">
+            <option value="All">All types</option>
+            {[...new Set([...masterTypes,...masters.map(row=>row.type)])].map(type => <option key={type}>{type}</option>)}
+          </select>
+          <select aria-label="Master visibility" value={visibility} onChange={e => {setVisibility(e.target.value);setPage(1);}} className="bg-slate-800 rounded-lg p-2">
+            <option>Active</option><option>Inactive</option><option>All</option>
+          </select>
+          <button className="text-sm text-indigo-300" onClick={() => {setFilter("All");setSearch("");setVisibility("Active");setPage(1);}}>Reset filters</button>
+          <Link to="/inventory/suppliers" className="text-sm text-indigo-300">Manage suppliers</Link>
         </div>
       </div>
 
@@ -797,26 +780,16 @@ function Masters() {
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {filteredMasters.map((item) => (
+          {filteredMasters.slice((current-1)*12,current*12).map((item) => (
             <div
               key={item.id}
-              className="group rounded-2xl border border-slate-800 bg-slate-900 p-5 transition-all hover:border-slate-700 hover:shadow-xl"
+              className="group flex flex-col rounded-2xl border border-slate-800 bg-slate-900 p-5 transition-all hover:border-slate-700 hover:shadow-xl"
             >
-              <div className="flex items-start justify-between">
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-                    item.type === "Birthday & Anniversary Wishes"
-                      ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                      : "bg-indigo-500/10 text-indigo-400"
-                  }`}
-                >
-                  {item.type === "Birthday & Anniversary Wishes" ? (
-                    <Cake size={21} />
-                  ) : (
-                    <Settings2 size={21} />
-                  )}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm text-indigo-300">
+                  {item.type === "Birthday & Anniversary Wishes" ? <Cake size={17}/> : <Settings2 size={17}/>}
+                  {item.type}
                 </div>
-
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -832,7 +805,7 @@ function Masters() {
                     onClick={() => handleDelete(item.id)}
                     disabled={deletingId === item.id}
                     className="rounded-lg bg-red-500/10 p-2 text-red-400 hover:bg-red-500/20 disabled:opacity-50"
-                    title="Remove"
+                    title={item.isActive ? "Deactivate" : "Restore"}
                   >
                     {deletingId === item.id ? (
                       <Loader2
@@ -840,37 +813,27 @@ function Masters() {
                         className="animate-spin"
                       />
                     ) : (
-                      <Trash2 size={16} />
+                      item.isActive ? <Trash2 size={16} /> : <span className="text-emerald-300">Restore</span>
                     )}
                   </button>
                 </div>
               </div>
-
-              <div className="mt-5">
-                <div className="mb-2 inline-flex rounded-lg bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-400">
-                  {item.type}
-                </div>
-
-                <h2 className="text-lg font-semibold text-white">
+              <div className="mt-2">
+                <h2 className="break-words text-lg font-semibold text-white">
                   {item.name}
                 </h2>
-
-                <p className="mt-2 min-h-[40px] text-sm leading-5 text-slate-400">
-                  {item.details ||
-                    "No additional details specified."}
+                <p>{item.type === "Services" && [item.value?.category, "₹" + (item.value?.price ?? 0), (item.value?.duration ?? 30) + " min"].filter(Boolean).join(" · ")}{item.type === "Tax" && (item.value ?? 0) + "%"}</p>
+                <p className="mb-2 line-clamp-2 text-sm leading-5 text-slate-400">
+                  {item.details}
                 </p>
               </div>
 
-              <div className="mt-5 border-t border-slate-800 pt-4">
+              <div className="mt-auto border-t border-slate-800 pt-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-600">
-                    Available across modules
-                  </span>
-
-                  <span className="flex items-center gap-1.5 text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    Active
-                  </span>
+                  {item.isActive && Object.hasOwn(destinations,item.type)
+                    ? <Link className="text-slate-300 hover:underline" to={destinations[item.type][1]}>{destinations[item.type][0]} →</Link>
+                    : <span className="text-slate-400">{item.isActive ? "Configured" : "Hidden from forms"}</span>}
+                  <span className={item.isActive ? "text-emerald-400" : "text-slate-400"}>{item.isActive ? "Active" : "Inactive"}</span>
                 </div>
               </div>
             </div>
@@ -878,9 +841,10 @@ function Masters() {
         </div>
       )}
 
+      {pages > 1 && <div className="flex items-center gap-4 text-sm"><button disabled={current===1} onClick={()=>setPage(current-1)}>Previous</button>Page {current} of {pages}<button disabled={current===pages} onClick={()=>setPage(current+1)}>Next</button></div>}
       {!loading && filteredMasters.length > 0 && (
-        <div className="pb-4 text-center text-xs text-slate-600">
-          Showing {filteredMasters.length} of {masters.length} master{" "}
+        <div className="pb-4 text-center text-xs text-slate-400">
+          Matched {filteredMasters.length} of {masters.length} master{" "}
           {masters.length === 1 ? "entry" : "entries"}
         </div>
       )}

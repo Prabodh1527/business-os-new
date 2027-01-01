@@ -1,15 +1,7 @@
-import { useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Users,
-  Clock,
-  Award,
-  DollarSign,
-  Building2,
-  CalendarCheck,
-  ExternalLink,
-  RefreshCw,
-} from 'lucide-react';
+import { Building2, ExternalLink, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchReportSummary } from '@/api/report.api';
 import AttendanceChart from '@/components/charts/AttendanceChart';
@@ -32,9 +24,7 @@ export default function EmployeeReport() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const emp = data?.employees || {};
   const totalEmployees = emp.totalEmployees || 0;

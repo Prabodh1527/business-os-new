@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import ListTools from "@/components/common/ListTools";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from 'react';
 import {
   Bell,
   Package,
@@ -45,6 +47,9 @@ const formatRelativeTime = (timestamp) => {
 
 export default function Notifications() {
   const { token } = useAuth();
+  const [page,setPage] = useState(1);
+  const [query,setQuery] = useState("");
+  const [unread,setUnread] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -63,9 +68,7 @@ export default function Notifications() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+  usePageLoad(loadNotifications, loadNotifications);
 
   const handleMarkRead = async (id) => {
     try {
@@ -89,6 +92,7 @@ export default function Notifications() {
 
   const handleDelete = async (id) => {
     try {
+      if (!window.confirm("Delete this notification?")) return;
       await deleteNotification(id, token);
       setNotifications((prev) => prev.filter((item) => item._id !== id && item.id !== id));
     } catch (err) {
@@ -106,13 +110,12 @@ export default function Notifications() {
     }
   };
 
-  const filteredNotifications = useMemo(() => {
-    if (activeFilter === 'All') return notifications;
-    return notifications.filter((item) => item.type?.toLowerCase() === activeFilter.toLowerCase());
-  }, [notifications, activeFilter]);
-
+  const filteredNotifications = notifications.filter(row =>
+    (!unread || !row.read) && [row.title,row.message,row.type].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase()))
+    && (activeFilter === "All" || row.type === activeFilter));
   const unreadCount = notifications.filter((n) => !n.read).length;
 
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredNotifications.length / 12)));
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -158,7 +161,7 @@ export default function Notifications() {
         {categories.map((category) => (
           <button
             key={category}
-            onClick={() => setActiveFilter(category)}
+            onClick={()=>{setActiveFilter(category);setPage(1);}}
             className={`rounded-xl px-4 py-2 text-sm transition ${
               activeFilter === category
                 ? 'bg-indigo-600 text-white'
@@ -170,6 +173,9 @@ export default function Notifications() {
         ))}
       </div>
 
+      <ListTools label="notifications" count={filteredNotifications.length} total={notifications.length} page={currentPage} onPage={setPage} onReset={()=>{setPage(1);setQuery("");setUnread(false);setActiveFilter("All");}}>
+        <input type="search" aria-label="Search notifications" placeholder="Search notifications" className="rounded-lg bg-slate-800 p-2" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/><label><input type="checkbox" checked={unread} onChange={e=>{setUnread(e.target.checked);setPage(1);}}/> Unread only</label>
+      </ListTools>
       <div className="space-y-4">
         {loading ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-400">
@@ -180,7 +186,7 @@ export default function Notifications() {
             No notifications found.
           </div>
         ) : (
-          filteredNotifications.map((notification) => {
+          filteredNotifications.slice((currentPage-1)*12,currentPage*12).map((notification) => {
             const Icon = typeIcons[notification.type] || Bell;
             const notifId = notification._id || notification.id;
             return (

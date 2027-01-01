@@ -1,19 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import {
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
-  Clock,
-  ArrowLeft,
-  Plus,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, ArrowLeft, Plus } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAppointments } from "@/api/appointments.api";
 
 export default function Calendar() {
   const { token } = useAuth();
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 7, 1)); // August 2026 baseline
+  const [currentDate, setCurrentDate] = useState(() => new Date());
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -71,6 +64,7 @@ export default function Calendar() {
     return cells;
   }, [year, month, daysInMonth, firstDayIndex, appointments]);
 
+  if (loading) return <p>Loading calendar...</p>;
   return (
     <div className="space-y-6 p-8">
       {/* Header */}
@@ -163,7 +157,7 @@ export default function Calendar() {
 
               <div className="space-y-1.5 overflow-y-auto max-h-[80px]">
                 {cell.bookings?.map((b) => (
-                  <div
+                  <Link to={"/appointments/details?id=" + b._id}
                     key={b._id}
                     className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-1.5 text-xs text-indigo-300"
                   >
@@ -174,7 +168,7 @@ export default function Calendar() {
                       <Clock size={10} />
                       <span>{b.time}</span>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -22,21 +23,13 @@ export default function Appearance() {
     updateShowAnimations,
   } = useTheme();
 
-  const [settings, setSettings] = useState({
-    theme,
-    brandColor,
-    compact,
-    showAnimations,
-  });
+  const settings = { theme, brandColor, compact, showAnimations };
 
   const [business, setBusiness] = useState(null);
   const [loadingBusiness, setLoadingBusiness] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    setSettings({ theme, brandColor, compact, showAnimations });
-  }, [theme, brandColor, compact, showAnimations]);
 
   useEffect(() => {
     const loadBusiness = async () => {
@@ -59,14 +52,12 @@ export default function Appearance() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setSettings((prev) => ({ ...prev, [name]: value }));
     if (name === "theme") updateTheme(value);
     if (name === "brandColor") updateBrandColor(value);
   };
 
   const toggle = (key) => {
     const nextVal = !settings[key];
-    setSettings((prev) => ({ ...prev, [key]: nextVal }));
     if (key === "compact") updateCompact(nextVal);
     if (key === "showAnimations") updateShowAnimations(nextVal);
   };
@@ -86,7 +77,7 @@ export default function Appearance() {
         setSaved(false);
       }, 2500);
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to save appearance settings");
+      notify(err.response?.data?.message || "Failed to save appearance settings");
     } finally {
       setSaving(false);
     }
