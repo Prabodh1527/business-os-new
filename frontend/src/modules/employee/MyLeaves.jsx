@@ -93,6 +93,7 @@ export default function MyLeaves() {
   const cancelRequest = async (id) => {
     setError("");
     try {
+      if (!window.confirm("Withdraw this leave request?")) return;
       await deleteLeave(id, token);
       await loadLeaves();
     } catch (cancelError) {

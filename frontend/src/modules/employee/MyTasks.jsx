@@ -190,7 +190,7 @@ export default function MyTasks() {
               >
                 <div className="flex items-start gap-3.5">
                   <button
-                    onClick={() => toggleTaskStatus(task)}
+                    aria-label={(isCompleted ? "Reopen " : "Complete ") + task.title} onClick={() => toggleTaskStatus(task)}
                     className={`mt-0.5 rounded-lg p-1 transition ${
                       isCompleted ? "text-emerald-400" : "text-slate-500 hover:text-slate-300"
                     }`}

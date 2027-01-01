@@ -100,6 +100,20 @@ export default function Employees() {
     ];
   }, [employees]);
 
+  const filteredEmployees = useMemo(() => {
+    return employees
+      .filter(
+        (emp) =>
+          emp.name?.toLowerCase().includes(search.toLowerCase()) ||
+          emp.role?.toLowerCase().includes(search.toLowerCase()) ||
+          emp.email?.toLowerCase().includes(search.toLowerCase()) ||
+          emp.employeeId?.toLowerCase().includes(search.toLowerCase())
+      )
+      .sort((a, b) =>
+        sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
+      );
+  }, [employees, search, sortAsc]);
+
   const handleChange = (e) => {
     setForm({
       ...form,
@@ -185,20 +199,6 @@ export default function Employees() {
     link.download = `Employees_${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
   };
-
-  const filteredEmployees = useMemo(() => {
-    return employees
-      .filter(
-        (emp) =>
-          emp.name?.toLowerCase().includes(search.toLowerCase()) ||
-          emp.role?.toLowerCase().includes(search.toLowerCase()) ||
-          emp.email?.toLowerCase().includes(search.toLowerCase()) ||
-          emp.employeeId?.toLowerCase().includes(search.toLowerCase())
-      )
-      .sort((a, b) =>
-        sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
-      );
-  }, [employees, search, sortAsc]);
 
   return (
     <div className="space-y-6">

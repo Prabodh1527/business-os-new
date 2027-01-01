@@ -1,3 +1,5 @@
+import Appointment from "../models/appointment.model.js";
+import Invoice from "../models/invoice.model.js";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -45,8 +47,14 @@ router.get("/:id", async (req, res) => {
       });
     }
 
+    const scope = {tenantId:req.tenantId,customerId:customer._id};
+    const [appointments,invoices] = await Promise.all([
+      Appointment.find(scope).select("service date time status").sort({date:-1}).limit(20).lean(),
+      Invoice.find(scope).select("invoiceNumber issueDate status grandTotal balanceDue currency").sort({issueDate:-1}).limit(20).lean(),
+    ]);
     return res.status(200).json({
       success: true,
+      history:{appointments,invoices},
       customer,
       data: customer,
     });

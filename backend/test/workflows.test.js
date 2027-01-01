@@ -58,6 +58,8 @@ test("Business OS isolated HTTP workflows", async t => {
     assert.equal(clock.data.employeeId, id);
     await request("attendance/clock-out", staff.token, {});
     const task = await request("tasks", token, { title: "Design", assignedTo: "Taylor" }, 201);
+    assert.equal(task.data.assignedEmployeeId,id);
+    await request("tasks",token,{title:"Missing assignee",assignedEmployeeId:"outside"},400);
     await request("tasks/" + task.data._id, staff.token, { status: "Completed" }, 200, "PATCH");
     assert.equal((await request("tasks", token)).data[0].status, "Completed");
     const leave = await request("leaves", staff.token, { type: "Casual Leave", from: "2035-01-02", to: "2035-01-03", days: 9, reason: "Travel" }, 201);
@@ -214,8 +216,48 @@ test("Business OS isolated HTTP workflows", async t => {
     const before = (await request("analytics",token)).data.summary.totalRevenue;
     await request("invoices/"+invoice._id+"/payment",token,{amount:90,paymentMethod:"Cash"});
     assert.equal((await request("appointments/"+booking._id,token)).data.paymentStatus,"PAID");
+    const {history} = await request("customers/"+customer._id,token);
+    assert.equal(history.appointments[0]._id, booking._id);
+    assert.equal(history.invoices[0]._id, invoice._id);
+    assert.equal(history.invoices[0].balanceDue, 0);
     assert.equal((await request("analytics",token)).data.summary.totalRevenue,before+90);
-    assert.equal((await request("reports/summary",token)).data.revenue.totalRevenue,before+90);
+    const report=(await request("reports/summary",token)).data;
+    assert.equal(report.revenue.totalRevenue,before+90);
+    const health=(await request("ai/health",token)).data;
+    assert.equal(health.metrics.netProfit,report.financials.netProfit);
+    assert.equal(health.metrics.totalRevenue,report.revenue.totalRevenue);
+    assert.equal(health.score,(await request("analytics",token)).data.summary.healthScore);
+  });
+  await t.test("editable records, rollback and permission-aware priorities", async () => {
+    const customer=(await request("customers",token,{name:"Private contact",email:"new@example.test"},201)).data;
+    await request("customers",token,{name:"Duplicate",email:"NEW@example.test"},409);
+    await request("customers/"+customer._id,token,{address:{city:"West",country:"India",postalCode:"123456"}},200,"PUT");
+    assert.equal((await request("customers/"+customer._id,token)).data.address.city,"West");
+    const supplier=(await request("suppliers",token,{name:"Vendor"},201)).data;
+    await request("suppliers/"+supplier._id,token,{category:"General",name:"Vendor A"},200,"PATCH");
+    const product=(await request("inventory",token,{name:"Ream",sku:"Q2",unit:"Box",quantity:2,minStockThreshold:0},201)).data;
+    assert.equal(product.taxRate,0);
+    await request("inventory/"+product._id,token,{price:30,taxRate:2.5},200,"PUT");
+    const po=(await request("purchase-orders",token,{supplier:"Vendor A",itemsDescription:"Ream",amount:90,items:[{name:"Ream",inventoryId:product._id,quantity:3}]},201)).data;
+    await request("purchase-orders/"+po._id,token,{status:"Received"},200,"PATCH");
+    assert.equal((await request("inventory/"+product._id,token)).data.quantity,5);
+    await request("purchase-orders/"+po._id,token,null,200,"DELETE");
+    assert.equal((await request("inventory/"+product._id,token)).data.quantity,2);
+    const expense=(await request("expenses",token,{title:"Supplies",amount:20},201)).data;
+    await request("expenses/"+expense._id,token,{amount:30},200,"PATCH");
+    assert.equal((await request("expenses/"+expense._id,token)).data.amount,30);
+    for(const [type,record] of [["inventory",product],["expenses",expense],["suppliers",supplier],["customers",customer]]) {
+      const route=type+"/"+record._id;
+      await request(route,b.token,null,404,"DELETE");
+      await request(route,token,null,200,"DELETE");
+      await request(route,token,null,404);
+    }
+    await request("masters",token,{type:"Task Priority",name:"Urgent"},201);
+    const custom=(await request("tasks",staff.token,{title:"Urgent task",priority:"Urgent"},201)).data;
+    assert.equal(custom.priority,"Urgent");
+    await request("tasks/"+custom._id,staff.token,null,200,"DELETE");
+    await request("masters?type=Tax",staff.token,null,403);
+    await request("masters/defaults",staff.token,{},403);
   });
   await t.test("deactivation revokes existing access", async () => {
     await request("employees/" + employee.data._id, token, { status: "INACTIVE" }, 200, "PATCH");

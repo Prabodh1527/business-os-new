@@ -87,7 +87,7 @@ export default function CreateInvoice() {
         const inv = res.invoice || res.data || res;
         if (inv) {
           setCustomer({
-            name: inv.customer?.name || "",
+            name: inv.customer?.name || "", customerId:inv.customerId, linked:!!inv.sourceAppointment,
             email: inv.customer?.email || "",
             phone: inv.customer?.phone || "",
           });
@@ -254,6 +254,7 @@ export default function CreateInvoice() {
         discountTotal: Number(discountTotal) || 0,
         items: items.map((item) => ({
           inventoryId: item.catalogId || undefined,
+          itemType: item.catalogId ? "PRODUCT" : businessType === "SERVICE" ? "SERVICE" : businessType === "SUBSCRIPTION" ? "SUBSCRIPTION" : "PRODUCT",
           name: item.name,
           description: item.name,
           quantity: Number(item.quantity) || 1,
@@ -315,7 +316,7 @@ export default function CreateInvoice() {
             <div>
               <label className="mb-2 block text-xs text-slate-400">
                 Customer Name *</label>
-              <CustomerPicker customers={customers} name="name" value={customer.name} readOnly={!!appointmentId}
+              <CustomerPicker customers={customers} name="name" value={customer.name} readOnly={!!appointmentId || customer.linked}
                 onPick={row=>setCustomer({name:row.name,customerId:row._id,email:row.email||"",phone:row.phone||""})}/>
             </div>
 
@@ -326,7 +327,7 @@ export default function CreateInvoice() {
                 name="email"
                 value={customer.email}
                 onChange={handleCustomerChange}
-                placeholder="dipti@example.com"
+                placeholder="Optional receipt address"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-white outline-none focus:border-indigo-500 text-sm"
               />
             </div>

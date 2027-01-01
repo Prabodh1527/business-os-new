@@ -132,7 +132,7 @@ export default function CreateProduct() {
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
-                placeholder="e.g. Premium Shampoo"
+                placeholder="Product name"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
                 required
               />
@@ -153,7 +153,7 @@ export default function CreateProduct() {
                 name="sku"
                 value={formData.sku}
                 onChange={handleChange}
-                placeholder="e.g. SHAMP-01"
+                placeholder="Optional stock code"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500 font-mono"
               />
             </div>
@@ -172,7 +172,7 @@ export default function CreateProduct() {
                 list="product-categories-list"
                 value={formData.category}
                 onChange={handleChange}
-                placeholder="Hair Care, Skin Care..."
+                placeholder="Choose or enter a category"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
               />
               <datalist id="product-categories-list">

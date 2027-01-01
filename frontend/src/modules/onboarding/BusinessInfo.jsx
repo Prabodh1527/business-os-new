@@ -18,14 +18,13 @@ export default function BusinessInfo() {
 
   const [form, setForm] = useState({
     companyName: "",
-    businessType: "",
     description: "",
     businessEmail: user?.email || "",
     businessPhone: "",
     address: "",
     city: "",
     state: "",
-    country: "India",
+    country: "",
     postalCode: "",
     website: "",
   });
@@ -52,16 +51,12 @@ export default function BusinessInfo() {
       return;
     }
 
-    if (!form.businessType.trim()) {
-      setError("Please select your business type.");
-      return;
-    }
-
     try {
       setSaving(true);
       setError("");
 
-      await API.put("/tenant/me", form);
+      const updates = Object.fromEntries(Object.entries(form).filter(([, value])=>value?.trim()));
+      await API.put("/tenant/me", updates);
 
       navigate("/onboarding/industry");
     } catch (err) {
@@ -104,32 +99,17 @@ export default function BusinessInfo() {
           )}
 
           <div className="grid gap-5 md:grid-cols-2">
-            <div>
+            <div className="md:col-span-2">
               <label className="text-sm text-slate-300">
                 Business Name *
               </label>
 
               <input
-                name="companyName"
+                name="companyName" autoComplete="organization" aria-label="Business name"
                 value={form.companyName}
                 onChange={handleChange}
                 required
                 placeholder="Your business name"
-                className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none focus:border-indigo-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-sm text-slate-300">
-                Business Type *
-              </label>
-
-              <input
-                name="businessType"
-                value={form.businessType}
-                onChange={handleChange}
-                required
-                placeholder="e.g. Clinic, Retail, Consulting"
                 className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none focus:border-indigo-500"
               />
             </div>
@@ -172,7 +152,7 @@ export default function BusinessInfo() {
               </label>
 
               <input
-                name="businessPhone"
+                name="businessPhone" type="tel" autoComplete="tel"
                 value={form.businessPhone}
                 onChange={handleChange}
                 placeholder="+91..."
@@ -261,7 +241,7 @@ export default function BusinessInfo() {
               </label>
 
               <input
-                name="website"
+                name="website" autoComplete="url"
                 value={form.website}
                 onChange={handleChange}
                 placeholder="https://example.com"

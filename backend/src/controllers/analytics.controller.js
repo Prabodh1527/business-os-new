@@ -1,8 +1,5 @@
 // backend/src/controllers/analytics.controller.js
-import Invoice from "../models/invoice.model.js";
-import Customer from "../models/customer.model.js";
-import Inventory from "../models/inventory.model.js";
-import Appointment from "../models/appointment.model.js";
+import {getDetailedBusinessSnapshot, calculateBusinessHealth} from "../services/businessAnalyst.service.js";
 
 export const getDashboardAnalytics = async (req, res) => {
   try {
@@ -15,13 +12,9 @@ export const getDashboardAnalytics = async (req, res) => {
       });
     }
 
-    const [invoices, totalCustomers, inventoryItems, appointments] =
-      await Promise.all([
-        Invoice.find({ tenantId }).sort({ createdAt: -1 }),
-        Customer.countDocuments({ tenantId }),
-        Inventory.find({ tenantId }),
-        Appointment.find({ tenantId }).sort({ date: -1 }),
-      ]);
+    const {metrics, raw} = await getDetailedBusinessSnapshot(tenantId);
+    const {invoices, inventory:inventoryItems, appointments} = raw;
+    const totalCustomers = metrics.totalCustomers;
 
     let totalRevenue = 0;
     let pendingInvoicesAmount = 0;
@@ -91,14 +84,7 @@ export const getDashboardAnalytics = async (req, res) => {
       }
     });
 
-    // Dynamic Health Score (0-100)
-    let healthScore = 40;
-    if (totalRevenue > 0) healthScore += 25;
-    if (paidInvoicesCount > 0) healthScore += 10;
-    if (totalCustomers > 0) healthScore += 15;
-    if (appointments.length > 0) healthScore += 10;
-    if (lowStockItems.length > 0) healthScore = Math.max(20, healthScore - 10);
-    healthScore = Math.min(100, healthScore);
+    const healthScore = calculateBusinessHealth(metrics).score;
 
     // Recent activity feed compiled from real database records
     const recentActivities = [];

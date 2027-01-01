@@ -377,6 +377,16 @@ const handleUpdateInvoice = async (req, res) => {
     } = req.body;
 
     if (customer) {
+      const name = typeof customer === "string" ? customer : customer.name;
+      if (invoice.sourceAppointment && invoice.customer.name !== name) {
+        return res.status(409).json({success:false,message:"The customer on a linked appointment cannot be changed."});
+      }
+      if (!invoice.sourceAppointment && req.body.customerId) {
+        if (!await Customer.exists({_id:req.body.customerId,tenantId:req.tenantId})) {
+          return res.status(400).json({success:false,message:"Choose a customer in this workspace."});
+        }
+        invoice.customerId = req.body.customerId;
+      } else if (!invoice.sourceAppointment && invoice.customer.name !== name) invoice.customerId = undefined;
       invoice.customer = typeof customer === "string" ? { name: customer } : customer;
     }
     if (businessType) invoice.businessType = businessType;

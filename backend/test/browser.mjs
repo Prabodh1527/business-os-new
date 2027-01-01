@@ -10,6 +10,38 @@ export async function checkBrowser({t,server,request,token,a,employee,password})
   const { chromium } = await import("../../.audit-tools/node_modules/playwright/index.mjs");
   const browser = await chromium.launch({ channel:"chrome", headless:true });
   t.after(()=>browser.close());
+  if (process.env.CHECK_SIGNUP === "1") {
+    const page = await browser.newPage({viewport:{width:768,height:1024}});
+    await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:") ? route.continue() : route.abort());
+    const errors = [];
+    page.on("pageerror",error=>errors.push(error.message));
+    page.on("response",response=>{ if(response.status()>=400) errors.push(response.status()); });
+    await page.goto("http://127.0.0.1:5173/register");
+    await page.fill('input[autocomplete=name]',"New Owner");
+    await page.fill('input[type=email]',"signup@example.test");
+    await page.fill('input[type=password]',password);
+    await page.locator("form button[type=submit]").click();
+    await page.getByText("Start Setup",{exact:true}).click();
+    await page.fill('input[name=companyName]',"New Workspace");
+    await page.fill('input[name=city]',"New City");
+    await page.locator("form button[type=submit]").click();
+    await page.getByRole("button",{name:"Other",exact:true}).click();
+    await page.locator("input[placeholder*='Photography']").fill("Design studio");
+    await page.getByRole("button",{name:"Continue",exact:true}).click();
+    await page.waitForURL("**/dashboard");
+    const session = await page.evaluate(()=>localStorage.getItem("token"));
+    const profile = (await request("tenant/me",session)).data;
+    assert.equal(profile.companyName,"New Workspace");
+    assert.equal(profile.businessType,"Design studio");
+    assert.equal(profile.city,"New City");
+    assert.equal(profile.onboardingCompleted,true);
+    assert.equal((await request("customers",session)).data.length,0);
+    assert.ok((await request("masters",session)).data.length>0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log("Tablet signup, custom industry and new workspace defaults passed");
+    return;
+  }
   await request("masters",token,{type:"Services",name:"Consultation",value:{price:350,duration:60}},201);
   const invoice = (await request("invoices", token, { customer:"Morgan C", items:[{name:"Service",quantity:1,unitPrice:50}] },201)).data;
   await request("invoices/" + invoice._id + "/payment", token, { amount:10, paymentMethod:"Cash" });
@@ -36,6 +68,7 @@ export async function checkBrowser({t,server,request,token,a,employee,password})
       assert.equal(new URL(page.url()).pathname, path === "settings/masters" && isStaff ? "/employee/dashboard" : "/" + path);
       assert.equal(await page.evaluate(() => document.body.scrollWidth > innerWidth + 1), false, path);
       if(path==="settings/masters" && !isStaff){
+        await page.screenshot({path:".audit-tools/masters.png"});
         await page.getByRole("button",{name:"Add Master",exact:true}).click();
         await page.getByLabel("Master type",{exact:true}).selectOption("Customer Segment");
         await page.getByLabel("Master name").fill("Wholesale");
@@ -53,6 +86,36 @@ export async function checkBrowser({t,server,request,token,a,employee,password})
         await page.getByLabel("Master name").fill("Wholesale clients");
         await page.getByRole("button",{name:"Update Master"}).click();
         await page.getByText("Wholesale clients",{exact:true}).waitFor();
+      }
+      if(path==="inventory/create"){
+        await page.waitForSelector('#stock-suppliers option[value="Supply Co"]',{state:"attached"});
+        await page.waitForSelector('#stock-tax option[value="0"]',{state:"attached"});
+      }
+      if(path==="files"){
+        await page.locator('input[type=file]').setInputFiles({name:"qa-note.txt",mimeType:"text/plain",buffer:Buffer.from("QA")});
+        await page.getByText("qa-note.txt").waitFor();
+        await page.fill('input[placeholder="Search documents..."]',"absent");
+        await page.getByText("0 of 1 files").waitFor();
+        await page.getByText("Reset filters").click();
+        page.once("dialog",dialog=>dialog.accept());
+        await page.getByTitle("Delete file").click();
+        await page.getByText("0 of 0 files").waitFor();
+      }
+      if(path==="employee/tasks"){
+        await page.getByText("Add Personal Task").click();
+        await page.locator("form input[placeholder]").first().fill("Follow up");
+        await page.getByText("Create Task",{exact:true}).click();
+        await page.getByLabel("Search tasks").fill("Follow up");
+        await page.getByLabel("Complete Follow up").click();
+        await page.getByLabel("Reopen Follow up").waitFor();
+        page.once("dialog",dialog=>dialog.accept());
+        await page.getByTitle("Delete task").click();
+        await page.getByText("No tasks in this view.").waitFor();
+      }
+      if(path==="employee/schedule"){
+        await page.getByRole("button",{name:"ALL",exact:true}).click();
+        await page.getByLabel("Search schedule").fill("Mobile contact");
+        await page.getByText("Mobile contact",{exact:true}).waitFor();
       }
       if(path==="billing/payments"){
         await page.getByText("2 of 2 payments").waitFor();
@@ -103,6 +166,7 @@ export async function checkBrowser({t,server,request,token,a,employee,password})
         await page.waitForSelector("main");
         await page.waitForTimeout(350);
         const overflow=await page.evaluate(()=>[document.body.scrollWidth-innerWidth,document.querySelector("main").scrollWidth-document.querySelector("main").clientWidth]);
+        if(path==="dashboard") await page.screenshot({path:".audit-tools/mobile.png"});
         console.log("Owner mobile",path,overflow);
         if(overflow.some(n=>n>2)) failures.push([path,overflow]);
       }
@@ -135,6 +199,12 @@ export async function checkBrowser({t,server,request,token,a,employee,password})
       await page.getByLabel("Payment method").selectOption("Cash");
       await page.locator("form button[type=submit]").click();
       await page.waitForFunction(()=>Array.from(document.querySelectorAll("tr")).some(r=>r.innerText.includes("Mobile contact") && r.querySelector("select")?.value==="PAID"));
+      const saved=(await request("customers",token)).data.find(row=>row.name==="Mobile contact");
+      await page.goto(url+"/crm/profile?id="+saved._id);
+      await page.getByRole("button",{name:"Activity",exact:true}).click();
+      await page.getByText("Recent invoices").waitFor();
+      await page.locator("main a[href*='/billing/invoices/']").first().click();
+      await page.waitForURL("**/billing/invoices/*");
       console.log("Mobile CRM to booking, invoice and payment passed");
     }
     await page.close();

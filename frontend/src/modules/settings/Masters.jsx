@@ -22,6 +22,24 @@ const masterTypes = [
   "Birthday & Anniversary Wishes",
 ];
 
+const destinations = {
+  Services: ["Book appointment","/appointments/booking"],
+  "Service Category": ["Appointments","/appointments"],
+  "Appointment Status": ["Appointments","/appointments"],
+  "Customer Segment": ["Customers","/crm"],
+  "Employee Role": ["Employees","/employees"],
+  Departments: ["Employees","/employees"],
+  "Payment Method": ["Billing","/billing/create"],
+  Tax: ["Billing","/billing/create"],
+  "Supplier Category": ["Suppliers","/inventory/suppliers"],
+  "Product Category": ["Products","/inventory/products"],
+  "Units of Measurement": ["New product","/inventory/create"],
+  "Expense Category": ["Expenses","/billing/expenses"],
+  "Task Priority": ["Tasks","/employees/tasks"],
+  "Leave Type": ["Leave approvals","/employees/leaves"],
+  "Birthday & Anniversary Wishes": ["Employees","/employees"],
+};
+
 const emptyForm = {
   type: "Services",
   category: "", price: "0", duration: "30", rate: "",
@@ -765,23 +783,13 @@ function Masters() {
           {filteredMasters.slice((current-1)*12,current*12).map((item) => (
             <div
               key={item.id}
-              className="group rounded-2xl border border-slate-800 bg-slate-900 p-5 transition-all hover:border-slate-700 hover:shadow-xl"
+              className="group flex flex-col rounded-2xl border border-slate-800 bg-slate-900 p-5 transition-all hover:border-slate-700 hover:shadow-xl"
             >
-              <div className="flex items-start justify-between">
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-                    item.type === "Birthday & Anniversary Wishes"
-                      ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                      : "bg-indigo-500/10 text-indigo-400"
-                  }`}
-                >
-                  {item.type === "Birthday & Anniversary Wishes" ? (
-                    <Cake size={21} />
-                  ) : (
-                    <Settings2 size={21} />
-                  )}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm text-indigo-300">
+                  {item.type === "Birthday & Anniversary Wishes" ? <Cake size={17}/> : <Settings2 size={17}/>}
+                  {item.type}
                 </div>
-
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -807,28 +815,25 @@ function Masters() {
                     ) : (
                       item.isActive ? <Trash2 size={16} /> : <span className="text-emerald-300">Restore</span>
                     )}
-                  </button></div></div><div className="mt-5">
-                <div className="mb-2 inline-flex rounded-lg bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-400">
-                  {item.type}
+                  </button>
                 </div>
-
-                <h2 className="text-lg font-semibold text-white">
+              </div>
+              <div className="mt-2">
+                <h2 className="break-words text-lg font-semibold text-white">
                   {item.name}
                 </h2>
-                <p>{item.type === "Services" && [item.value?.category, "₹" + (item.value?.price ?? 0), (item.value?.duration ?? 30) + " min"].filter(Boolean).join(" · ")}{item.type === "Tax" && item.value + "%"}</p>
-                <p className="mt-2 min-h-[40px] text-sm leading-5 text-slate-400">
+                <p>{item.type === "Services" && [item.value?.category, "₹" + (item.value?.price ?? 0), (item.value?.duration ?? 30) + " min"].filter(Boolean).join(" · ")}{item.type === "Tax" && (item.value ?? 0) + "%"}</p>
+                <p className="mb-2 line-clamp-2 text-sm leading-5 text-slate-400">
                   {item.details}
                 </p>
               </div>
 
-              <div className="mt-5 border-t border-slate-800 pt-4">
+              <div className="mt-auto border-t border-slate-800 pt-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-600">
-                    {item.isActive ? "Available in forms" : "Hidden from new forms"}
-                  </span>
-
-                  <span className="flex items-center gap-1.5 text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />{item.isActive ? "Active" : "Inactive"}</span>
+                  {item.isActive && Object.hasOwn(destinations,item.type)
+                    ? <Link className="text-slate-300 hover:underline" to={destinations[item.type][1]}>{destinations[item.type][0]} →</Link>
+                    : <span className="text-slate-400">{item.isActive ? "Configured" : "Hidden from forms"}</span>}
+                  <span className={item.isActive ? "text-emerald-400" : "text-slate-400"}>{item.isActive ? "Active" : "Inactive"}</span>
                 </div>
               </div>
             </div>
@@ -838,8 +843,8 @@ function Masters() {
 
       {pages > 1 && <div className="flex items-center gap-4 text-sm"><button disabled={current===1} onClick={()=>setPage(current-1)}>Previous</button>Page {current} of {pages}<button disabled={current===pages} onClick={()=>setPage(current+1)}>Next</button></div>}
       {!loading && filteredMasters.length > 0 && (
-        <div className="pb-4 text-center text-xs text-slate-600">
-          Showing {filteredMasters.length} of {masters.length} master{" "}
+        <div className="pb-4 text-center text-xs text-slate-400">
+          Matched {filteredMasters.length} of {masters.length} master{" "}
           {masters.length === 1 ? "entry" : "entries"}
         </div>
       )}

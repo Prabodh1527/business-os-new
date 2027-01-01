@@ -157,17 +157,27 @@ router.get("/summary", async (req, res) => {
     let totalExpenses = 0;
     const expenseCategoryMap = Object.create(null);
     expenses.forEach((exp) => {
+      if (exp.status && exp.status !== "Paid") return;
       const amt = Number(exp.amount || 0);
       totalExpenses += amt;
       const cat = exp.category || "General";
       expenseCategoryMap[cat] = (expenseCategoryMap[cat] || 0) + amt;
 
       const expDate = exp.date ? new Date(exp.date) : new Date(exp.createdAt || Date.now());
-      const mName = months[expDate.getMonth()];
-      if (expDate.getFullYear() === now.getFullYear() && mName) {
+      const mName = months[expDate.getUTCMonth()];
+      if (expDate.getUTCFullYear() === now.getUTCFullYear() && mName) {
         monthlyExpenseMap[mName] += amt;
       }
     });
+
+    let payrollPaid = 0;
+    for (const row of payrolls) {
+      if (row.status !== "Paid") continue;
+      const amount = Number(row.netSalary ?? row.net ?? 0);
+      payrollPaid += amount;
+      const paid = new Date(row.paidDate || row.updatedAt);
+      if (paid.getUTCFullYear() === now.getUTCFullYear()) monthlyExpenseMap[months[paid.getUTCMonth()]] += amount;
+    }
 
     const monthlyComparison = months.map((m) => {
       const rev = Math.round((monthlyRevenueMap[m] || 0) * 100) / 100;
@@ -224,7 +234,7 @@ router.get("/summary", async (req, res) => {
     });
 
     // 6. Net Profit
-    const netProfit = totalRevenue - totalExpenses;
+    const netProfit = totalRevenue - totalExpenses - payrollPaid;
     const profitMargin = totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0;
 
     // Recent Invoices formatted
@@ -265,6 +275,7 @@ router.get("/summary", async (req, res) => {
         employees: {
           totalEmployees: employees.length,
           totalPayroll,
+          payrollPaid,
           activeCount: employees.filter((e) => (e.status || "").toUpperCase() === "ACTIVE").length,
           departmentBreakdown: departmentMap,
           weeklyAttendance,

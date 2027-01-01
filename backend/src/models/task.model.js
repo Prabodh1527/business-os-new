@@ -7,6 +7,7 @@ const taskSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    assignedEmployeeId: { type:String, default:"" },
     assignedTo: {
       type: String,
       default: "Unassigned",

@@ -1,12 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Sparkles, Eye, EyeOff, ChevronDown } from "lucide-react";
+import { ArrowRight, Sparkles, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "@/layouts/AuthLayout";
 import { useAuth } from "@/context/AuthContext";
-
-const ROLES = [
-  { value: "OWNER", label: "Owner" },
-];
 
 export default function Register() {
   const navigate = useNavigate();
@@ -70,7 +66,7 @@ export default function Register() {
             })
           }
           className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-indigo-500"
-          placeholder="Full name"
+          aria-label="Full name" autoComplete="name" placeholder="Full name"
         />
 
         {/* Work Email */}
@@ -85,7 +81,7 @@ export default function Register() {
             })
           }
           className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-indigo-500"
-          placeholder="Work email"
+          aria-label="Work email" autoComplete="email" placeholder="Work email"
         />
 
         {/* Password with Eye toggle */}
@@ -101,40 +97,18 @@ export default function Register() {
               })
             }
             className="w-full rounded-xl border border-slate-700 bg-slate-900 py-3 pl-3 pr-10 text-sm text-white outline-none focus:border-indigo-500"
-            minLength={8} placeholder="At least 8 characters"
+            aria-label="Password" autoComplete="new-password" minLength={8} placeholder="At least 8 characters"
           />
           <button
             type="button"
-            onClick={() => setShowPassword(!showPassword)}
+            aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
           >
             {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
           </button>
         </div>
 
-        {/* Role Select Dropdown */}
-        <div className="relative">
-          <select
-            value={form.role}
-            onChange={(event) =>
-              setForm({
-                ...form,
-                role: event.target.value,
-              })
-            }
-            className="w-full appearance-none rounded-xl border border-slate-700 bg-slate-900 py-3 pl-3 pr-10 text-sm text-white outline-none focus:border-indigo-500"
-          >
-            {ROLES.map((role) => (
-              <option key={role.value} value={role.value} className="bg-slate-900 text-white">
-                {role.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={18}
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-        </div>
+        <p className="text-sm text-slate-400">This creates an owner workspace. Joining an existing team? <Link to="/employee/login" className="text-indigo-300">Employee sign in</Link></p>
 
         <button
           type="submit"

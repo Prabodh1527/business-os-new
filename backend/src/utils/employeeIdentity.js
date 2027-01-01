@@ -34,6 +34,9 @@ export const employeeAssignmentFilter = (identity) => {
     ...(identity.assignmentName ? [{ assignedTo: identity.assignmentName, assignedToEmail: { $in: ["", null] } }] : []),
     ...(identity.email ? [{ assignedToEmail: identity.email }] : []),
   ];
-  return orList.length > 0 ? { $or: orList } : {};
+  return { $or: [
+    {assignedEmployeeId: identity.employeeId},
+    {assignedEmployeeId: {$in:["",null]}, $or:orList},
+  ] };
 };
 

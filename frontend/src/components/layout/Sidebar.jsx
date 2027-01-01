@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { getNavigationForRole } from "@/constants/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -9,6 +9,10 @@ export default function Sidebar({ business, onClose, onNavigate }) {
   const navigation = getNavigationForRole(user?.role).filter(item => user?.role !== "EMPLOYEE" || !user.disabled?.includes(item.path.split("/").pop()));
 
   const { pathname } = useLocation();
+  const menu = useRef(null);
+  useEffect(()=>{
+    menu.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({block:"nearest"});
+  },[pathname]);
   const groups = user?.role === "EMPLOYEE" ? [["My workspace", navigation]] : Object.entries({
     Overview:["Dashboard","Notifications"],
     "Customers & bookings":["Customers","Appointments","Calendar"],
@@ -39,7 +43,7 @@ export default function Sidebar({ business, onClose, onNavigate }) {
             B
           </div>
           <div className="min-w-0">
-            <h1 className="font-['Space_Grotesk'] text-base font-extrabold tracking-tight text-white leading-tight">
+            <h1 className="font-sans text-base font-extrabold tracking-tight text-white leading-tight">
               Business OS
             </h1>
             <p className="text-[10px] font-medium text-slate-400">
@@ -54,7 +58,7 @@ export default function Sidebar({ business, onClose, onNavigate }) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 px-4 py-4 overflow-y-auto custom-scrollbar">
+      <nav ref={menu} aria-label="Workspace" className="flex-1 space-y-1 px-4 py-4 overflow-y-auto custom-scrollbar">
         {groups.map(([title,items])=>items.length>0 && <section key={title} className="mb-3">
           <button onClick={()=>toggle(title)} aria-expanded={!collapsed[title]}
             className="flex items-center justify-between w-full px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white">

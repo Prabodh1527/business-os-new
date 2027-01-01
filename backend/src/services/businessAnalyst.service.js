@@ -49,40 +49,37 @@ export async function getDetailedBusinessSnapshot(tenantId) {
   let currentMonthRevenue = 0;
   let previousMonthRevenue = 0;
 
-  const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevMonthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
   const prevMonthKey = prevMonthDate.toISOString().slice(0, 7);
 
-  const productSalesCount = {};
-  const serviceSalesCount = {};
+  const productSalesCount = Object.create(null);
+  const serviceSalesCount = Object.create(null);
 
   invoices.forEach((inv) => {
     const paid = Number(inv.amountPaid || 0);
     const grand = Number(inv.grandTotal || 0);
     const due = Number(inv.balanceDue !== undefined ? inv.balanceDue : grand - paid);
-    const createdStr = inv.createdAt ? new Date(inv.createdAt).toISOString().slice(0, 7) : "";
 
     if (inv.status === "PAID") {
       const settled = paid > 0 ? paid : grand;
       totalRevenue += settled;
       paidInvoicesCount++;
-      if (createdStr === currentMonthKey) currentMonthRevenue += settled;
-      if (createdStr === prevMonthKey) previousMonthRevenue += settled;
     } else if (inv.status === "PARTIAL") {
       totalRevenue += paid;
       pendingRevenue += due;
       pendingInvoicesCount++;
-      if (createdStr === currentMonthKey) currentMonthRevenue += paid;
-      if (createdStr === prevMonthKey) previousMonthRevenue += paid;
     } else if (inv.status !== "CANCELLED" && inv.status !== "REFUNDED") {
       pendingRevenue += due;
       pendingInvoicesCount++;
-      if (inv.dueDate && inv.dueDate < todayStr && due > 0) {
-        overdueInvoicesCount++;
-      }
     }
-
-    if (createdStr) {
-      monthlyRevenueMap[createdStr] = (monthlyRevenueMap[createdStr] || 0) + (paid > 0 ? paid : (inv.status === "PAID" ? grand : 0));
+    if (inv.status === "CANCELLED" || inv.status === "REFUNDED") return;
+    if (inv.dueDate && inv.dueDate.toISOString().slice(0,10) < todayStr && due > 0) overdueInvoicesCount++;
+    if (!["PAID","PARTIAL"].includes(inv.status)) return;
+    for (const receipt of inv.receipts()) {
+      const month = new Date(receipt.paidAt).toISOString().slice(0,7);
+      monthlyRevenueMap[month] = (monthlyRevenueMap[month] || 0) + receipt.amount;
+      if (month === currentMonthKey) currentMonthRevenue += receipt.amount;
+      if (month === prevMonthKey) previousMonthRevenue += receipt.amount;
     }
 
     // Item breakdown
@@ -101,7 +98,7 @@ export async function getDetailedBusinessSnapshot(tenantId) {
   let totalStockValue = 0;
   const lowStockItems = [];
   const outOfStockItems = [];
-  const categoryStockMap = {};
+  const categoryStockMap = Object.create(null);
 
   inventory.forEach((item) => {
     const qty = Number(item.quantity ?? item.stockQuantity ?? 0);
@@ -127,9 +124,10 @@ export async function getDetailedBusinessSnapshot(tenantId) {
   // 3. Operating Expenses & Payroll
   let totalExpenses = 0;
   let currentMonthExpenses = 0;
-  const expenseCategoryMap = {};
+  const expenseCategoryMap = Object.create(null);
 
   expenses.forEach((exp) => {
+    if (exp.status && exp.status !== "Paid") return;
     const amt = Number(exp.amount || 0);
     totalExpenses += amt;
     const cat = exp.category || "General";
@@ -141,7 +139,7 @@ export async function getDetailedBusinessSnapshot(tenantId) {
 
   let totalPayrollDisbursed = 0;
   payrolls.forEach((p) => {
-    totalPayrollDisbursed += Number(p.netSalary || p.net || p.baseSalary || 0);
+    if (p.status === "Paid") totalPayrollDisbursed += Number(p.netSalary ?? p.net ?? 0);
   });
 
   // 4. Customers & Retention
@@ -157,7 +155,7 @@ export async function getDetailedBusinessSnapshot(tenantId) {
   appointments.forEach((apt) => {
     if (apt.status === "COMPLETED") completedAppointments++;
     else if (apt.status === "CANCELLED") cancelledAppointments++;
-    else if (apt.status === "SCHEDULED" || apt.status === "CONFIRMED") upcomingAppointments++;
+    else if (apt.date >= todayStr && (apt.status === "SCHEDULED" || apt.status === "CONFIRMED")) upcomingAppointments++;
 
     if (apt.paymentStatus === "PAID") {
       appointmentRevenue += Number(apt.amount || 0);

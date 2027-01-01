@@ -480,6 +480,11 @@ export default function Expenses() {
               </div>
 
               <div>
+                <label className="mb-3 block text-sm text-slate-300">Payment status
+                  <select value={form.status} onChange={e=>setForm({...form,status:e.target.value})} className="mt-1 block w-full rounded-xl bg-slate-800 p-3">
+                    <option>Paid</option><option>Pending</option><option>Scheduled</option>
+                  </select>
+                </label>
                 <label className="text-xs font-semibold uppercase text-slate-400">
                   Notes (Optional)
                 </label>

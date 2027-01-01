@@ -12,6 +12,7 @@ export default function CustomerProfile() {
   const navigate = useNavigate();
   const { token } = useAuth();
 
+  const [history,setHistory] = useState({appointments:[],invoices:[]});
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
@@ -23,6 +24,7 @@ export default function CustomerProfile() {
         const res = await fetchCustomerById(customerId, token);
         if (res.success) {
           setCustomer(res.customer || res.data);
+          if(res.history) setHistory(res.history);
         }
       } catch (err) {
         console.error("Error loading profile:", err);
@@ -158,6 +160,7 @@ export default function CustomerProfile() {
             <NotebookPen size={16} className="mr-2 inline" />
             Notes
           </button>
+          <button onClick={()=>setActiveTab("history")} className={"rounded-xl px-4 py-2 text-sm "+(activeTab==="history"?"bg-indigo-600 text-white":"text-slate-400")}>Activity</button>
         </div>
 
         <div className="p-6">
@@ -185,6 +188,20 @@ export default function CustomerProfile() {
             </div>
           )}
 
+          {activeTab === "history" && <div className="grid gap-6 md:grid-cols-2">
+            <section><h3 className="mb-2 font-semibold">Recent appointments</h3>
+              {history.appointments.length === 0 && <p className="text-sm text-slate-400">No linked appointments yet.</p>}
+              {history.appointments.map(row=><Link key={row._id} className="block border-b border-slate-700 py-3 text-sm text-indigo-300" to={"/appointments/details?id="+row._id}>
+                {row.service}<span className="block text-slate-400">{row.date} · {row.time} · {row.status}</span>
+              </Link>)}
+            </section>
+            <section><h3 className="mb-2 font-semibold">Recent invoices</h3>
+              {history.invoices.length === 0 && <p className="text-sm text-slate-400">No linked invoices yet.</p>}
+              {history.invoices.map(row=><Link key={row._id} className="block border-b border-slate-700 py-3 text-sm text-indigo-300" to={"/billing/invoices/"+row._id}>
+                {row.invoiceNumber}<span className="block text-slate-400">{row.status} · {row.currency} {row.grandTotal} · Due {row.balanceDue}</span>
+              </Link>)}
+            </section>
+          </div>}
           {activeTab === "notes" && (
             <div>
               <h3 className="mb-3 text-lg font-semibold text-white">Staff Notes</h3>

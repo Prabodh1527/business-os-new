@@ -1,3 +1,4 @@
+import Master from "../models/Master.js";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -56,6 +57,14 @@ router.get("/", async (req, res) => {
   }
 });
 
+async function resolveStaff(tenantId, name, email, id) {
+  if (!id && !email && (!name || name === "Unassigned")) return {assignedTo:"Unassigned",assignedEmployeeId:"",assignedToEmail:""};
+  const match = id ? {employeeId:String(id)} : email ? {email:String(email).toLowerCase()} : {$or:[{name},{employeeId:name}]};
+  const rows = await Employee.find({tenantId,status:"ACTIVE",...match}).limit(2).lean();
+  if (rows.length !== 1) return null;
+  return {assignedTo:rows[0].name,assignedEmployeeId:rows[0].employeeId,assignedToEmail:rows[0].email};
+}
+
 // POST /api/tasks
 router.post("/", async (req, res) => {
   try {
@@ -66,25 +75,22 @@ router.post("/", async (req, res) => {
     }
 
     const identity = await getEmployeeIdentity(req);
-    let resolvedEmail = identity ? identity.email : req.body.assignedToEmail || "";
-    const assignedName = identity ? identity.name : assignedTo?.trim() || "Unassigned";
-
-    if (!resolvedEmail && assignedName !== "Unassigned") {
-      const emp = await Employee.findOne({
-        tenantId: req.tenantId,
-        $or: [{ name: assignedName }, { employeeId: assignedName }],
-      });
-      if (emp?.email) resolvedEmail = emp.email;
+    const assignee = identity ? {assignedTo:identity.name,assignedToEmail:identity.email,assignedEmployeeId:identity.employeeId}
+      : await resolveStaff(req.tenantId, assignedTo?.trim(), req.body.assignedToEmail, req.body.assignedEmployeeId);
+    if (!assignee) return res.status(400).json({success:false,message:"Choose an active employee from this workspace."});
+    const {assignedTo:assignedName,assignedToEmail:resolvedEmail} = assignee;
+    if (identity && priority && !["Low","Medium","High"].includes(priority) &&
+        !await Master.exists({tenantId:req.tenantId,type:"Task Priority",name:String(priority),isActive:true})) {
+      return res.status(400).json({success:false,message:"Choose an active task priority."});
     }
 
     const newTask = await Task.create({
       tenantId: req.tenantId,
       title: title.trim(),
       description: description?.trim() || "",
-      assignedTo: assignedName,
-      assignedToEmail: resolvedEmail,
+      ...assignee,
       createdByUserId: identity ? req.user._id.toString() : "",
-      priority: identity ? (["Low", "Medium", "High"].includes(priority) ? priority : "Medium") : priority || "Medium",
+      priority: priority || "Medium",
       dueDate: dueDate || new Date().toISOString().slice(0, 10),
       status: identity ? "Pending" : status || "Pending",
     });
@@ -99,6 +105,7 @@ router.post("/", async (req, res) => {
       message: `Task "${newTask.title}" assigned to ${assignedName} (Due: ${newTask.dueDate}).`,
       type: "Employee",
       recipientEmail: resolvedEmail,
+      recipientEmployeeId: assignee.assignedEmployeeId,
       link: "/employee/tasks",
     }).catch(() => {});
 
@@ -144,10 +151,17 @@ const handleUpdateTask = async (req, res) => {
       return res.status(200).json({ success: true, message: "Task updated successfully", task: updated, data: updated });
     }
 
+    const changes = Object.fromEntries(["title","description","dueDate","status","priority"]
+      .filter(key=>key in req.body).map(key=>[key,req.body[key]]));
+    if (["assignedTo","assignedToEmail","assignedEmployeeId"].some(key=>key in req.body)) {
+      const assignee = await resolveStaff(req.tenantId,req.body.assignedTo,req.body.assignedToEmail,req.body.assignedEmployeeId);
+      if (!assignee) return res.status(400).json({success:false,message:"Choose an active employee from this workspace."});
+      Object.assign(changes,assignee);
+    }
     const updated = await Task.findOneAndUpdate(
       { _id: req.params.id, tenantId: req.tenantId },
-      { $set: req.body },
-      { new: true }
+      { $set: changes },
+      { new: true, runValidators:true }
     );
 
     if (!updated) {

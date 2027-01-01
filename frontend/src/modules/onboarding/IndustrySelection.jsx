@@ -63,12 +63,8 @@ export default function IndustrySelection() {
       setSaving(true);
       setError("");
 
-      const current = await API.get("/tenant/me");
-      const tenant = current.data?.data;
-
       await API.put("/tenant/me", {
         onboardingCompleted: true,
-        companyName: tenant.companyName,
         businessType: selectedIndustry,
       });
 
@@ -110,7 +106,7 @@ export default function IndustrySelection() {
               key={item}
               type="button"
               disabled={saving}
-              onClick={() => setIndustry(item)}
+              aria-pressed={industry === item} onClick={() => setIndustry(item)}
               className={`rounded-xl p-4 text-sm text-white border transition ${
                 industry === item
                   ? "border-indigo-500 bg-indigo-500/20"

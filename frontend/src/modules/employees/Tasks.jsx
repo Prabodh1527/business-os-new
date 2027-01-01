@@ -48,6 +48,7 @@ export default function Tasks() {
     setForm({
       title: t.title || "",
       description: t.description || "",
+      assignedEmployeeId:t.assignedEmployeeId || employees.find(row=>row.email === t.assignedToEmail)?.employeeId || "",
       assignedTo: t.assignedTo || "",
       assignedToEmail: t.assignedToEmail || "",
       priority: t.priority || "Medium",
@@ -89,11 +90,10 @@ export default function Tasks() {
   usePageLoad(loadData, loadData);
 
   const handleEmployeeSelect = (e) => {
-    const empName = e.target.value;
-    const emp = employees.find((x) => x.name === empName);
+    const emp = employees.find(x=>x.employeeId === e.target.value);
     setForm({
       ...form,
-      assignedTo: empName,
+      assignedTo: emp?.name || "", assignedEmployeeId:emp?.employeeId || "",
       assignedToEmail: emp?.email || "",
     });
   };
@@ -402,14 +402,14 @@ export default function Tasks() {
                 <label className="mb-1 block text-xs text-slate-400">Assign To Employee</label>
                 <select
                   required
-                  value={form.assignedTo}
+                  value={form.assignedEmployeeId || ""}
                   onChange={handleEmployeeSelect}
                   className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white outline-none focus:border-indigo-500"
                 >
                   <option value="">Select staff member</option>
-                  {employees.map((emp) => (
-                    <option key={emp._id} value={emp.name}>
-                      {emp.name} — {emp.role || "Staff"}
+                  {employees.filter(emp=>emp.status==="ACTIVE").map((emp) => (
+                      <option key={emp._id} value={emp.employeeId}>
+                      {emp.name} — {emp.role || "Staff"} ({emp.employeeId})
                     </option>
                   ))}
                 </select>
