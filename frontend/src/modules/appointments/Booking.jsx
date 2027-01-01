@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { bookAppointment, fetchBookingServices } from "@/api/appointments.api";
-import { fetchCustomers } from "@/api/crm.api";
+import { fetchCustomers } from "@/api/customer.api";
 import { fetchEmployees } from "@/api/employees.api";
 
 export default function Booking() {
