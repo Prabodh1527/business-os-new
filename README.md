@@ -2,6 +2,10 @@
 
 The owner workspace and employee portal share a React frontend, Express API and MongoDB. This is a source release for staging. Read [the audit](AUDIT.md) before using real records.
 
+## Returning to an existing installation
+
+From the repository root use `npm.cmd start` after stopping any earlier development server. The current checkout retains your local configuration. Release archives exclude local settings, credentials and dependencies. For a new extraction install the three lockfiles below and supply your private settings before startup. Use a separate staging database during acceptance testing.
+
 ## First run on Windows
 
 Use Node.js 24 with npm (tested with 24.18.0), a running MongoDB instance and a new empty development database. From the extracted project folder run these commands in PowerShell.
@@ -38,6 +42,14 @@ Open [Business OS](http://localhost:5173) and check [API health](http://127.0.0.
 4. Add a product and a customer. Use a linked product on an invoice for automatic stock changes. Log payments individually to record the method and date. Use a linked line on a purchase order and mark it Received to replenish stock.
 5. Review the public booking link before sharing it. The page shows company contact details, active specialist names and configured services.
 
+## Everyday workflows
+
+- Select a customer in Customers and choose Book appointment, or search by phone, name or email on the booking form. Pick an active employee, service and time. After completion, choose Create invoice on the appointment. Review the amount and applicable tax before saving. Use Log Payment for each instalment. Open Activity on the customer profile to revisit the latest 20 linked records of each kind.
+- For replenishment create a supplier, add a product, then choose the registered supplier and linked product on the purchase order. Mark it Received when stock arrives. Removing a received order reverses the linked quantities if available.
+- The employee portal supports approved modules only. Job-title access is in Settings → Roles. Use All in My Schedule to find assignments outside the next seven days. Task priorities come from Masters.
+- The navigation group headings expand and collapse. Preferences are stored locally for that login. Use Tab to reach fields and arrow keys and Enter to select an existing customer. Escape closes suggestions.
+- Reports use collected receipts, paid expenses and paid payroll. Do not also enter salary disbursements as operating expenses. The score on the dashboard and in AI Analyst uses the same rule-based calculation.
+
 ## Configuration
 
 Keep credentials in backend/.env locally or in your host's private environment. Only the public API origin belongs in `frontend/.env` as `VITE_API_URL`. A trailing /api is accepted. Rebuild after changing the frontend environment.
@@ -45,6 +57,7 @@ Keep credentials in backend/.env locally or in your host's private environment. 
 | Setting | Purpose |
 | --- | --- |
 | MONGO_URI, JWT_SECRET | Dedicated database URI and a stable random signing key for each environment. Changing the key ends existing sessions. |
+| MONGO_DNS_SERVERS | Optional comma-separated DNS resolver IPs for mongodb+srv connections. Leave unset for system DNS. For the confirmed Windows SRV issue use 8.8.8.8,1.1.1.1 if permitted by your network. Applies to the Node process resolver. Restart after editing. |
 | HOST, PORT | Listener interface and port. Set HOST to 0.0.0.0 when required by a container platform. |
 | CLIENT_URL, CORS_ORIGINS | Frontend origin for links and comma-separated allowed browser origins without trailing slashes. |
 | SMTP_USER, SMTP_PASS, SMTP_HOST, SMTP_PORT | Email delivery including recovery, invitations, invoices and payslips. Default host is smtp.gmail.com on 465. Use 587 for STARTTLS. SMTP_SERVICE can select a provider when HOST is omitted. |
@@ -67,6 +80,8 @@ npm.cmd install --prefix .audit-tools --no-audit --no-fund playwright@1.66.1
 $env:BROWSER_TESTS='1'
 try { node backend/test/workflows.test.js } finally { Remove-Item Env:BROWSER_TESTS }
 ```
+
+To run the tablet registration flow in place of the main browser walkthrough, set both `BROWSER_TESTS` and `CHECK_SIGNUP` to `1` for a separate run of `node backend/test/workflows.test.js`. Clear both variables afterwards.
 
 ## Deploy to staging
 

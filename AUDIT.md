@@ -1,5 +1,45 @@
 # Business OS release audit
 
+## Product quality update · January 2027
+
+**Staging candidate.** This pass continues release/business-os-audit after 5d1ea5d. It preserves local DNS settings and earlier fixes. All testing in this pass used temporary MongoDB instances with generated credentials, synthetic records and disabled email and messaging. The release archive contains the source and reproducible tests. It excludes credentials, node_modules, test artifacts and generated builds.
+
+### Findings and implemented changes
+
+| Problem | Change |
+| --- | --- |
+| New workspaces had no saved options. Active-only retrieval made deactivated options disappear. The cards left empty space and omitted service fees and tax rates. | Registration provisions neutral workspace defaults. Owners can add missing defaults, list inactive values, restore, search, filter and page through choices. Service category, fee, duration and tax information is shown with links to dependent screens. Defaults never create business transactions. |
+| Several forms expected manual re-entry or suggested industry-specific data. | CRM and invoicing have a keyboard-operated customer picker. The profile starts bookings and invoices and shows recent linked activity. Shared address fields support autofill and suggestions from workspace addresses. Duplicate phone and email checks run on create and edit. Inventory forms suggest suppliers, tax and units. New products default to zero tax. |
+| Appointment scheduling and payment tracking were disconnected. | Shared validation checks dates, times, overlapping staff assignments and approved leave. Completed unpaid appointments can create a prefilled invoice. A tenant-scoped partial unique index restricts each source appointment to one invoice. Billing status is read from the linked invoice. Historical snapshots are retained. |
+| Tasks relied on names, and employee-facing options differed from owner configuration. | New task assignments store the employee ID and resolve active roster records. Staff can request active task priorities only with task access. Legacy assignments retain compatibility logic. Staff can search personal tasks and schedules, see all dates and confirm withdrawal or deletion. |
+| Status displays, navigation, feedback and recovery routes were inconsistent. | Replaced the inactive reset form with the existing recovery flow. Registration explains staff access and onboarding asks for the industry once. Sidebar groups persist per browser login. Users shows roster status. Added notification and file filtering, pagination, shared dismissible notices, focus outlines, small-screen table scrolling and reduced motion. |
+| Financial summaries had competing health formulas. Monthly analysis used invoice dates and payroll drafts could affect profit. | The dashboard and analyst share the health calculation. Receipt dates drive monthly revenue. Reports and analyst subtract paid operating expenses and paid payroll. Expense forms support pending and scheduled items. Salary expenses must not also be entered manually. |
+| DNS resolution under Windows could fail before Atlas connected. | The earlier configurable MONGO_DNS_SERVERS fix is included. The application does not alter the URI. See README for private setup. |
+
+### Browser and API evidence
+
+The production-preview Chrome run passed **13/13** Node-reported tests, including the parent and 12 workflow subtests. The browser assertions are inside the parent. There were 45 desktop owner/public paths and 10 mobile employee requests including the owner-access redirect. Ten additional owner pages were measured at 390 × 844. Body and main-container overflow were zero on those ten checks. Desktop Masters and the mobile dashboard were inspected visually.
+
+- Chrome created, searched, deactivated, restored and renamed a customer segment. The renamed option appeared in CRM. Verified configured prices and duration, date and customer filters, pagination, payment methods, inventory reset, supplier and tax suggestions, upload, search and file deletion.
+- On a phone viewport, Chrome created a customer with an address, found them by phone, booked a configured service, assigned an employee, created a linked invoice from the completed appointment, recorded payment and opened a linked invoice from profile activity.
+- Employee Chrome checks included login, navigation and Escape, leave selection, schedule search, creation, completion and deletion of a personal task and redirection from Masters.
+- API checks include tenant and role restrictions, token revocation, attendance and leave, duplicate data, custom statuses, overlapping slots, linked billing and receipt amounts, stock rollback, purchase receipt reversal, CRUD on customer, supplier, inventory and expense records, personal PDF response, offboarding, restoration, dashboard health and report agreement.
+- The original staging gates below still apply. The browser walkthrough predates the simplified signup screen and the employee export declaration reorder. Those changes have separate verification notes below.
+
+### Final verification
+
+- After the signup changes, a separate 768 × 1024 tablet run registered a new owner, completed a custom industry and address, reached Dashboard and verified stored setup, defaults and empty CRM. That test process also passed all 13 reported checks. The two runs reuse tests and their counts should not be added.
+- React lint initially flagged employee list memoization after the export was switched to the filtered list. Moving the declaration before its consumer resolved the error. Final frontend lint exited successfully and the production build passed. The main JavaScript bundle measured 378.88 kB, 120.30 kB gzip. Export content was not independently inspected.
+- The production server entry connected to an empty temporary database on loopback and returned a healthy response. The missing SMTP warning was expected. No Atlas workspace, live provider integration, hosted deployment or customer record was used in this pass.
+- Earlier sections retained below are chronological records. The current test results and limitations above take precedence.
+
+### Upgrade and scope limits
+
+The new optional links are customerId on appointments and invoices, sourceAppointment on invoices, and assignedEmployeeId on tasks. Existing addresses remain compatible. Defaults apply to new registrations. Existing owners can opt in from Masters. No production backfill was performed. The activity tab shows the latest 20 records per linked type. Unlinked historical transactions are not matched by name. Duplicate contact checks are application-level and can reject shared family contact details. Same-name appointment assignees require disambiguation. The schedule check uses whole approved leave dates and does not lock simultaneous requests. Public time slots remain fixed.
+
+Route visits cover navigation, loading, browser errors and width checks. They do not establish complete coverage of every button, field combination, theme or browser. CSV and print fidelity, full accessibility review, service-provider delivery, refund processing, subscription checkout, calendar sync, data erasure and realistic load testing remain pending. The main datasets are still paginated in memory. Verify data retention and the migration of older staff assignments on a restored copy before public use.
+
+
 ## Initial assessment
 
 React and Vite serve separate owner and employee routes. Express mounts inline handlers alongside controllers. Mongoose uses shared collections with tenant keys despite legacy per-database names and duplicate models. Baseline Vite build succeeded with a large bundle warning. There was no automated test script.
@@ -17,7 +57,7 @@ React and Vite serve separate owner and employee routes. Express mounts inline h
 
 Use disposable MongoDB, synthetic accounts in two businesses and a fresh signing key. Exercise the real HTTP server without loading local credentials. Check owner and employee workflows separately. Run frontend lint, production build and browser checks. Record gaps explicitly. Never test against the configured business database.
 
-## Release assessment
+## Previous release assessment
 
 **Recommended for isolated staging and user acceptance testing. Public rollout remains pending.** Work continued on release/business-os-audit from baseline 5532f28. The changes preserve the existing product, client routes and MongoDB collections. No live migration, deployment, provider delivery or production data cleanup was performed. See [README.md](README.md) for reproducible setup, test commands, provider configuration, deployment and rollback.
 
