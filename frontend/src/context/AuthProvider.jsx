@@ -75,6 +75,43 @@ export function AuthProvider({ children }) {
     return () => clearTimeout(timer);
   }, [token, persistAuth]);
 
+  useEffect(() => {
+    if (user?.role !== "EMPLOYEE" || !token) return;
+    const controller = new AbortController();
+    let busy = false;
+    const refresh = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const response = await fetch(`${API_BASE}/api/tenant/me`, {
+          headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store",
+        });
+        if (controller.signal.aborted || token !== localStorage.getItem("token")) return;
+        if (response.status === 401) return persistAuth(null, null);
+        if (!response.ok) return;
+        const { disabled } = (await response.json()).data;
+        if (!controller.signal.aborted && Array.isArray(disabled) &&
+            JSON.stringify(disabled) !== JSON.stringify(user.disabled || [])) {
+          persistAuth({ ...user, disabled }, token);
+        }
+      } catch {
+        // Keep the current view during a network outage. The API checks every request.
+      } finally {
+        busy = false;
+      }
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refresh, 30000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user, token, persistAuth]);
+
   // Sync session state across multiple tabs or external clear calls
   useEffect(() => {
     const handleStorageChange = (e) => {

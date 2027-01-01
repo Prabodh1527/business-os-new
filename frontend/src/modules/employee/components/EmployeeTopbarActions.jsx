@@ -57,7 +57,7 @@ export default function EmployeeTopbarActions({ showSearch = true }) {
       </Link>
 
       <div className="relative">
-        <button onClick={() => setOpen((prev) => !prev)} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
+        <button aria-label="Employee account" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-semibold text-white">
             {user?.name?.[0] || "E"}
           </div>

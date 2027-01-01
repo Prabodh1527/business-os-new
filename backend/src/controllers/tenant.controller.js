@@ -34,7 +34,7 @@ export const getMyTenant = async (req, res) => {
       success: true,
       smtpStatus: req.user.role === "EMPLOYEE" ? undefined : mail.status(),
       smtpConfigured: req.user.role === "EMPLOYEE" ? undefined : mail.configured(),
-      data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType } : profile(tenant),
+      data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType, disabled: req.disabled } : profile(tenant),
     });
   } catch (error) {
     console.error("Get Tenant Error:", error);

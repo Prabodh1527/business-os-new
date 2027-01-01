@@ -159,6 +159,27 @@ export async function checkBrowser({t,server,request,token,a,employee,password})
       }
       if(path==="employee/leaves") await page.locator("select").first().selectOption("Study");
     }
+    if (isStaff) {
+      await page.goto(url + "/employee/tasks");
+      await page.waitForLoadState("networkidle");
+      const setAccess = disabled => request("tenant/staff-access", token, { staffAccess: [{ title: "Designer", disabled }] }, 200, "PUT");
+      await setAccess(["tasks"]);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await page.waitForURL("**/employee/dashboard");
+      await setAccess([]);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem("business-os-auth")).disabled.length === 0);
+      await page.goto(url + "/employee/tasks");
+      const menu = page.getByRole("button", { name: "Employee account" });
+      await menu.click();
+      await page.getByRole("link", { name: "Settings & Profile" }).click();
+      await page.waitForURL("**/employee/settings");
+      await menu.click();
+      await page.getByRole("button", { name: "Logout" }).click();
+      await page.waitForURL("**/login");
+      assert.equal(await page.evaluate(() => localStorage.getItem("token")), null);
+      console.log("Live employee permission removal, restoration, profile and logout passed");
+    }
     if (!isStaff) {
       await page.setViewportSize({width:390,height:844});
       for(const path of ["dashboard","settings/masters","crm","appointments","billing/invoices","employees","inventory","reports","files","settings"]){
