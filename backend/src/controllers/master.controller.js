@@ -12,6 +12,8 @@ export const getMasters = async (req, res) => {
       isActive: true,
     };
 
+    if (req.query.includeInactive === "true" && req.user.role !== "EMPLOYEE") delete filter.isActive;
+
     // Optional type filter
     if (req.query.type && typeof req.query.type !== "string") return res.status(400).json({ success: false, message: "Invalid type." });
     if (req.query.type) {
@@ -62,7 +64,7 @@ export const createMaster = async (req, res) => {
 
     const normalizedType = type.trim();
     validateValue(normalizedType, value);
-    const normalizedName = name.trim();
+    const normalizedName = name.trim().replace(/\s+/g, " ");
 
     // Prevent duplicate active/inactive records
     const existingMaster = await Master.findOne({
@@ -151,6 +153,9 @@ export const updateMaster = async (req, res) => {
       });
     }
 
+    if (name !== undefined && (typeof name !== "string" || !name.trim()) || isActive !== undefined && typeof isActive !== "boolean") {
+      return res.status(400).json({success:false, message:"Check the name and activation setting."});
+    }
     const updatedType =
       typeof type === "string" && type.trim()
         ? type.trim()
@@ -158,7 +163,7 @@ export const updateMaster = async (req, res) => {
 
     const updatedName =
       typeof name === "string" && name.trim()
-        ? name.trim()
+        ? name.trim().replace(/\s+/g, " ")
         : master.name;
 
     // Check duplicate before updating

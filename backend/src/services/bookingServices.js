@@ -10,6 +10,7 @@ export async function bookingServices(tenant) {
     name: row.name,
     duration: Number(row.value?.duration ?? row.duration) || 30,
     price: Number(row.value?.price ?? row.price) || 0,
+    category: row.value?.category || "",
     description: row.details || row.description || "",
   }));
 }

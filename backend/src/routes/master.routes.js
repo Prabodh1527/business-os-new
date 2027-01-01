@@ -1,3 +1,4 @@
+import { addDefaults } from "../services/masterDefaults.js";
 import express from "express";
 
 import { protect } from "../middleware/auth.middleware.js";
@@ -15,6 +16,10 @@ const router = express.Router();
 // PROTECT ALL MASTER ROUTES
 // ==========================================
 router.use(protect);
+router.post("/defaults", async (req, res, next) => {
+  try { res.json({ success: true, added: await addDefaults(req.tenantId) }); }
+  catch (error) { next(error); }
+});
 
 // ==========================================
 // CLEAR ALL MASTERS (WIPE DATA)

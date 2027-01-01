@@ -1,3 +1,4 @@
+import ListTools from "@/components/common/ListTools";
 import API from "@/api/axios";
 import { useState, useEffect, useRef } from 'react';
 import { FileText, Upload, Search, Download, Trash2 } from 'lucide-react';
@@ -5,6 +6,8 @@ import { FileText, Upload, Search, Download, Trash2 } from 'lucide-react';
 const categories = ['All', 'Invoices', 'Payslips', 'Business Documents', 'HR Documents', 'Reports'];
 
 export default function Files() {
+  const [page,setPage] = useState(1);
+  const [sort,setSort] = useState("Newest");
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -63,6 +66,9 @@ export default function Files() {
     return matchesCat && matchesSearch;
   });
 
+  if (sort === "Name") filteredFiles.sort((a,b)=>a.name.localeCompare(b.name));
+  if (sort === "Oldest") filteredFiles.reverse();
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredFiles.length / 12)));
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -94,7 +100,7 @@ export default function Files() {
           {categories.map((cat) => (
             <button
               key={cat}
-              onClick={() => setActiveCategory(cat)}
+              onClick={()=>{setActiveCategory(cat);setPage(1);}}
               className={`rounded-xl px-4 py-2 text-sm transition ${
                 activeCategory === cat
                   ? 'bg-indigo-600 text-white'
@@ -110,13 +116,16 @@ export default function Files() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={e=>{setSearch(e.target.value);setPage(1);}}
             placeholder="Search documents..."
             className="w-full rounded-xl border border-slate-700 bg-slate-800 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
           />
         </div>
       </div>
 
+      <ListTools label="files" count={filteredFiles.length} total={files.length} page={currentPage} onPage={setPage} onReset={()=>{setPage(1);setSort("Newest");setSearch("");setActiveCategory("All");}}>
+        <select className="rounded-lg bg-slate-800 p-2" aria-label="File order" value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option>Newest</option><option>Oldest</option><option>Name</option></select>
+      </ListTools>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {error && <p role="alert" className="col-span-full text-rose-300">{error}</p>}
         {busy ? <p>Loading documents...</p> : filteredFiles.length === 0 ? (
@@ -124,7 +133,7 @@ export default function Files() {
             No files found in this category.
           </div>
         ) : (
-          filteredFiles.map((file) => (
+          filteredFiles.slice((currentPage-1)*12,currentPage*12).map((file) => (
             <div
               key={file.id}
               className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4 transition hover:border-slate-700"

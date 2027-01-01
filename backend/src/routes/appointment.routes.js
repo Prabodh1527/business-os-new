@@ -1,3 +1,21 @@
+import { randomUUID } from "node:crypto";
+import { checkSchedule } from "../services/appointmentSchedule.js";
+import Invoice from "../models/invoice.model.js";
+import Customer from "../models/customer.model.js";
+
+async function attachBilling(rows, tenantId) {
+  if (!rows.length) return;
+  const bills = await Invoice.find({tenantId, sourceAppointment: {$in: rows.map(row => row._id)}})
+    .select("sourceAppointment invoiceNumber status").lean();
+  const byId = new Map(bills.map(bill => [String(bill.sourceAppointment), bill]));
+  for (const row of rows) {
+    const bill = byId.get(String(row._id));
+    if (bill) {
+      row.invoiceNumber = bill.invoiceNumber;
+      row.paymentStatus = bill.status;
+    }
+  }
+}
 import { bookingServices } from "../services/bookingServices.js";
 import Master from "../models/Master.js";
 import express from "express";
@@ -41,7 +59,8 @@ router.get("/", async (req, res) => {
       }
     }
 
-    const appointments = await Appointment.find(filter).sort({ createdAt: -1 });
+    const appointments = await Appointment.find(filter).sort({ createdAt: -1 }).lean();
+    if (!isEmployeeUser(req)) await attachBilling(appointments, req.tenantId);
 
     const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -120,12 +139,13 @@ router.put("/services", async (req, res) => {
       }
       names.add(name.toLowerCase());
     }
+    const previousServices = await Master.find(scope).lean();
     const active = [];
     for (const svc of services) {
       const name = svc.name.trim();
       const entry = await Master.findOneAndUpdate(
         { ...scope, name },
-        { $set: { name, details: svc.description || "", value: { price: Number(svc.price), duration: Number(svc.duration) }, isActive: true } },
+        { $set: { name, details: svc.description || "", value: { category: previousServices.find(row => row.name.toLowerCase() === name.toLowerCase())?.value?.category || "", price: Number(svc.price), duration: Number(svc.duration) }, isActive: true } },
         { upsert: true, new: true, collation: { locale: "en", strength: 2 } }
       );
       active.push(entry._id);
@@ -153,7 +173,7 @@ router.get("/:id", async (req, res) => {
     const appointment = await Appointment.findOne({
       _id: req.params.id,
       tenantId: req.tenantId,
-    });
+    }).lean();
 
     if (!appointment) {
       return res
@@ -161,6 +181,7 @@ router.get("/:id", async (req, res) => {
         .json({ success: false, message: "Appointment not found" });
     }
 
+    await attachBilling([appointment], req.tenantId);
     return res.status(200).json({
       success: true,
       appointment,
@@ -203,13 +224,19 @@ router.post("/", checkStatus, async (req, res) => {
       });
     }
 
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const conflict = await checkSchedule(req.tenantId, req.body);
+    if (conflict) return res.status(409).json({success:false,message:conflict});
+    if (req.body.customerId && !await Customer.exists({_id:req.body.customerId,tenantId:req.tenantId})) {
+      return res.status(400).json({success:false,message:"Select a customer in this workspace."});
+    }
+    const randomSuffix = randomUUID().slice(0, 12).toUpperCase();
     const appointmentId = `APT-${randomSuffix}`;
 
     const newAppointment = await Appointment.create({
       tenantId: req.tenantId,
       userId: req.user?._id,
       appointmentId,
+      customerId: req.body.customerId,
       customer: customerObj,
       service,
       employee: employee || "Unassigned",
@@ -284,9 +311,22 @@ const handleUpdateAppointment = async (req, res) => {
       }
       return res.status(200).json({ success: true, message: "Appointment updated successfully", appointment: updated, data: updated });
     }
+    const scope = {_id:req.params.id, tenantId:req.tenantId};
+    const prior = await Appointment.findOne(scope).lean();
+    if (!prior) return res.status(404).json({success:false,message:"Appointment not found."});
+    const changes = Object.fromEntries(["service","customer","employee","amount","date","time","duration","notes","status","paymentStatus"]
+      .filter(key => req.body[key] !== undefined).map(key => [key,req.body[key]]));
+    if (["date","time","duration","employee"].some(key => key in changes && changes[key] !== prior[key]) ||
+        (prior.status === "CANCELLED" && changes.status && changes.status !== prior.status)) {
+      const conflict = await checkSchedule(req.tenantId, {...prior,...changes}, prior._id);
+      if (conflict) return res.status(409).json({success:false,message:conflict});
+    }
+    if (await Invoice.exists({tenantId:req.tenantId,sourceAppointment:prior._id})) {
+      return res.status(409).json({success:false,message:"This appointment has an invoice. Manage payments from Billing."});
+    }
     const updated = await Appointment.findOneAndUpdate(
-      { _id: req.params.id, tenantId: req.tenantId },
-      { $set: req.body },
+      scope,
+      { $set: changes },
       { new: true, runValidators: true }
     );
 
@@ -331,6 +371,7 @@ router.delete("/:id", async (req, res) => {
     if (isEmployeeUser(req)) {
       return res.status(403).json({ success: false, message: "Employees cannot delete appointments." });
     }
+    if (await Invoice.exists({tenantId:req.tenantId,sourceAppointment:req.params.id})) return res.status(409).json({success:false,message:"Keep appointments linked to invoices for billing history."});
     const deleted = await Appointment.findOneAndDelete({
       _id: req.params.id,
       tenantId: req.tenantId,

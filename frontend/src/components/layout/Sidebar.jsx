@@ -1,11 +1,31 @@
-import { NavLink } from "react-router-dom";
+import { useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { getNavigationForRole } from "@/constants/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronDown } from "lucide-react";
 
 export default function Sidebar({ business, onClose, onNavigate }) {
   const { user } = useAuth();
   const navigation = getNavigationForRole(user?.role).filter(item => user?.role !== "EMPLOYEE" || !user.disabled?.includes(item.path.split("/").pop()));
+
+  const { pathname } = useLocation();
+  const groups = user?.role === "EMPLOYEE" ? [["My workspace", navigation]] : Object.entries({
+    Overview:["Dashboard","Notifications"],
+    "Customers & bookings":["Customers","Appointments","Calendar"],
+    Finance:["Invoices","Payments","Expenses"],
+    Inventory:["Stock levels","Products","Suppliers","Purchase orders"],
+    Team:["Employees","Tasks","Attendance","Leave Approvals","Payroll"],
+    Workspace:["Reports","AI Analyst","Files","Masters","Settings"],
+  }).map(([title,names])=>[title,names.map(name=>navigation.find(item=>item.label===name)).filter(Boolean)]);
+  const key = "business-os-nav-" + (user?._id || user?.email || user?.role);
+  const [collapsed,setCollapsed] = useState(()=>{
+    try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+  });
+  function toggle(title) {
+    const next = {...collapsed,[title]:!collapsed[title]};
+    setCollapsed(next);
+    try { localStorage.setItem(key,JSON.stringify(next)); } catch { /* Session only */ }
+  }
 
   const businessName =
     business?.companyName || "Business OS";
@@ -23,7 +43,7 @@ export default function Sidebar({ business, onClose, onNavigate }) {
               Business OS
             </h1>
             <p className="text-[10px] font-medium text-slate-400">
-              Enterprise Platform
+              Workspace
             </p>
           </div>
         </div>
@@ -35,15 +55,21 @@ export default function Sidebar({ business, onClose, onNavigate }) {
 
       {/* Navigation */}
       <nav className="flex-1 space-y-1 px-4 py-4 overflow-y-auto custom-scrollbar">
-        {navigation.map((item) => {
+        {groups.map(([title,items])=>items.length>0 && <section key={title} className="mb-3">
+          <button onClick={()=>toggle(title)} aria-expanded={!collapsed[title]}
+            className="flex items-center justify-between w-full px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white">
+            {title}
+            <ChevronDown size={15} className={collapsed[title] ? "-rotate-90" : ""}/>
+          </button>
+          {!collapsed[title] && items.map((item) => {
           const Icon = item.icon;
 
           return (
             <NavLink
               key={item.label}
-              to={item.path} onClick={onNavigate}
+              end={navigation.some(other=>other.path!==item.path && other.path===pathname && pathname.startsWith(item.path+"/"))} to={item.path} onClick={onNavigate}
               className={({ isActive }) =>
-                `group flex items-center gap-3 rounded-2xl px-4 py-2.5 transition-all duration-200 ${
+                `group flex items-center gap-3 rounded-xl px-3 py-2 transition-all duration-200 ${
                   isActive
                     ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-900/20"
                     : "text-slate-400 hover:bg-slate-800 hover:text-white"
@@ -61,6 +87,7 @@ export default function Sidebar({ business, onClose, onNavigate }) {
             </NavLink>
           );
         })}
+        </section>)}
       </nav>
 
       {/* Footer */}
@@ -71,7 +98,7 @@ export default function Sidebar({ business, onClose, onNavigate }) {
           </p>
 
           <p className="text-[11px] text-slate-500">
-            Business OS • Version 1.0.0
+            {user?.role === "EMPLOYEE" ? "Employee portal" : "Business workspace"}
           </p>
         </div>
       </div>

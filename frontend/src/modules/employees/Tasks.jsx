@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useCallback, useMemo } from "react";
@@ -119,7 +120,7 @@ export default function Tasks() {
       });
       await loadData();
     } catch (err) {
-      alert(err.message || (editingTask ? "Failed to update task" : "Failed to create task"));
+      notify(err.message || (editingTask ? "Failed to update task" : "Failed to create task"));
     } finally {
       setSubmitting(false);
     }
@@ -132,7 +133,7 @@ export default function Tasks() {
         prev.map((t) => (t._id === taskId ? { ...t, status: nextStatus } : t))
       );
     } catch {
-      alert("Failed to update status");
+      notify("Failed to update status");
     }
   };
 
@@ -142,7 +143,7 @@ export default function Tasks() {
       await deleteTask(taskId, token);
       setTasks((prev) => prev.filter((t) => t._id !== taskId));
     } catch {
-      alert("Failed to delete task");
+      notify("Failed to delete task");
     }
   };
 

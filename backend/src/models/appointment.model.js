@@ -15,6 +15,7 @@ const appointmentSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer" },
     customer: {
       name: { type: String, required: true },
       email: { type: String, default: "" },

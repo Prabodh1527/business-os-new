@@ -1,3 +1,4 @@
+import CustomerPicker from "@/components/common/CustomerPicker";
 import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Receipt, Plus, Trash2, Calendar, FileText } from "lucide-react";
@@ -43,7 +44,7 @@ export default function CreateInvoice() {
     { name: "Cash", code: "CASH" },
     { name: "Bank Transfer", code: "BANK_TRANSFER" },
   ]);
-  const [taxMasters, setTaxMasters] = useState([0, 5, 12, 18, 28]);
+  const [taxMasters, setTaxMasters] = useState([0]);
 
   // Load Payment Methods and Tax Masters
   useEffect(() => {
@@ -138,17 +139,30 @@ export default function CreateInvoice() {
     loadCatalog();
   }, [token]);
 
-  const handleCustomerChange = (e) => {
-    if (e.target.name === "name") {
-      const matches = customers.filter(c => c.name === e.target.value);
-      if (matches.length === 1) {
-        const { name, email, phone } = matches[0];
-        setCustomer({ name, email: email || "", phone: phone || "" });
-        return;
-      }
-    }
-    setCustomer({ ...customer, [e.target.name]: e.target.value });
-  };
+  const appointmentId = editId ? null : searchParams.get("appointment");
+  const crmId = editId ? null : searchParams.get("customer");
+  const [sourceReady,setSourceReady] = useState(!appointmentId && !crmId);
+  useEffect(() => {
+    if (!appointmentId && !crmId) return;
+    const controller = new AbortController();
+    API.get(appointmentId ? "/appointments/"+appointmentId : "/customers/"+crmId, {signal:controller.signal})
+      .then(({data})=>{
+        const record=data.data;
+        const person=appointmentId ? record.customer : record;
+        setCustomer({name:person.name, email:person.email || "", phone:person.phone || "", customerId:appointmentId ? record.customerId : record._id});
+        if (appointmentId) {
+          if (record.status!=="COMPLETED" || record.paymentStatus!=="PENDING" || record.invoiceNumber) {
+            setError("This appointment is unavailable for billing. Check its status and existing invoices.");
+            return;
+          }
+          setItems([{catalogId:"", name:record.service, quantity:1, unitPrice:record.amount, taxRate:0}]);
+          setNotes("Appointment " + record.appointmentId + " · " + record.date);
+        }
+        setSourceReady(true);
+      }).catch(()=>{if (!controller.signal.aborted) setError("Unable to load the selected record. Return to the directory and try again.");});
+    return ()=>controller.abort();
+  }, [appointmentId, crmId]);
+  const handleCustomerChange = e => setCustomer({...customer,[e.target.name]:e.target.value});
 
   const handleCatalogSelect = (index, selectedId) => {
     const selectedProd = catalog.find((p) => (p._id || p.id) === selectedId);
@@ -223,12 +237,15 @@ export default function CreateInvoice() {
       return;
     }
 
+    if (!sourceReady) return;
+    if (Number(discountTotal) > totals.subtotal + totals.taxTotal) return setError("Discount exceeds the invoice total.");
     setSubmitting(true);
     setError("");
 
     try {
       const payload = {
         customer,
+        customerId:customer.customerId, sourceAppointment:appointmentId || undefined,
         businessType,
         paymentMethod,
         upiId,
@@ -297,16 +314,9 @@ export default function CreateInvoice() {
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <label className="mb-2 block text-xs text-slate-400">
-                Customer Name <datalist id="invoice-customers">{customers.map(c => <option key={c._id} value={c.name}>{c.phone}</option>)}</datalist><span className="text-rose-400">*</span>
-              </label>
-              <input
-                name="name" list="invoice-customers"
-                value={customer.name}
-                onChange={handleCustomerChange}
-                placeholder="e.g. Dipti Sharma"
-                required
-                className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-white outline-none focus:border-indigo-500 text-sm"
-              />
+                Customer Name *</label>
+              <CustomerPicker customers={customers} name="name" value={customer.name} readOnly={!!appointmentId}
+                onPick={row=>setCustomer({name:row.name,customerId:row._id,email:row.email||"",phone:row.phone||""})}/>
             </div>
 
             <div>
@@ -419,7 +429,7 @@ export default function CreateInvoice() {
                 {/* Catalog Select */}
                 <div className="col-span-12 md:col-span-3">
                   <select
-                    value={item.catalogId}
+                    aria-label="Inventory item" value={item.catalogId}
                     onChange={(e) => handleCatalogSelect(index, e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                   >
@@ -451,7 +461,7 @@ export default function CreateInvoice() {
                     min="1"
                     required
                     placeholder="Qty"
-                    value={item.quantity}
+                    aria-label="Quantity" value={item.quantity}
                     onChange={(e) => handleItemChange(index, "quantity", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
@@ -462,10 +472,10 @@ export default function CreateInvoice() {
                   <input
                     type="number"
                     min="0"
-                    step="any"
+                    step="0.01"
                     required
                     placeholder="Price (₹)"
-                    value={item.unitPrice}
+                    aria-label="Unit price" value={item.unitPrice}
                     onChange={(e) => handleItemChange(index, "unitPrice", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
@@ -478,7 +488,7 @@ export default function CreateInvoice() {
                     min="0"
                     list={"tax-rates-" + index} step="0.01"
                     placeholder="Tax %"
-                    value={item.taxRate}
+                    aria-label="Tax rate" value={item.taxRate}
                     onChange={(e) => handleItemChange(index, "taxRate", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
@@ -564,7 +574,7 @@ export default function CreateInvoice() {
           </Link>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || !sourceReady}
             className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
           >
             {submitting

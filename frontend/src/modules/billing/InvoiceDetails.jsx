@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { useState, useEffect } from "react";
 import { ArrowLeft, Download, Edit, Printer, User, CreditCard, Trash2, AlertCircle, Loader2, FileText } from "lucide-react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
@@ -54,10 +55,10 @@ export default function InvoiceDetails() {
     try {
       setDeleting(true);
       await deleteInvoice(invoice._id, token);
-      alert("Invoice deleted successfully.");
+      notify("Invoice deleted successfully.");
       navigate("/billing/invoices");
     } catch (err) {
-      alert(err.message || "Failed to delete invoice");
+      notify(err.message || "Failed to delete invoice");
       setDeleting(false);
     }
   };

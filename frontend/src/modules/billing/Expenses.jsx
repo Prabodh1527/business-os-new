@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useMemo, useCallback } from "react";
@@ -143,7 +144,7 @@ export default function Expenses() {
       });
       await loadData();
     } catch (err) {
-      alert(err.message || (editingExpense ? "Failed to update expense" : "Failed to record expense"));
+      notify(err.message || (editingExpense ? "Failed to update expense" : "Failed to record expense"));
     } finally {
       setSubmitting(false);
     }
@@ -156,7 +157,7 @@ export default function Expenses() {
       setExpenses((prev) => prev.filter((e) => e._id !== id));
       await loadData();
     } catch (err) {
-      alert(err.message || "Failed to delete expense");
+      notify(err.message || "Failed to delete expense");
     }
   };
 
@@ -175,7 +176,7 @@ export default function Expenses() {
   }, [expenses, search, categoryFilter, from, through]);
 
   const handleExportCSV = () => {
-    if (!filteredExpenses.length) return alert("No matching expenses.");
+    if (!filteredExpenses.length) return notify("No matching expenses.");
     const headers = ["Expense ID", "Title", "Category", "Amount", "Date", "Status", "Payment Method"];
     const rows = filteredExpenses.map((e) => [
       e.expenseId || e._id,

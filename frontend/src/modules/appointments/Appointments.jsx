@@ -1,3 +1,5 @@
+import { notify } from "@/utils/notice";
+import { fetchEmployees } from "@/api/employees.api";
 import PagedRows from "@/components/common/PagedRows";
 import { useAppointmentStatuses } from "@/hooks/useMasterOptions";
 import { useState, useEffect, useMemo, useCallback } from "react";
@@ -12,11 +14,20 @@ import {
   updateBookingServices,
 } from "@/api/appointments.api";
 
+function toClock(value) {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(value);
+  if (!match) return value || "";
+  const hour = Number(match[1]) % 12 + (match[3].toUpperCase()==="PM" ? 12 : 0);
+  return String(hour).padStart(2,"0") + ":" + match[2];
+}
+
 export default function Appointments() {
   const statuses = useAppointmentStatuses();
   const { token, user } = useAuth();
   const [params, setParams] = useSearchParams();
   const editId = params.get("edit");
+  const [staff, setStaff] = useState([]);
+  const [loadError,setLoadError] = useState("");
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [from, setFrom] = useState("");
@@ -63,7 +74,7 @@ export default function Appointments() {
       service: apt.service || "",
       employee: apt.employee || "",
       date: apt.date || "",
-      time: apt.time || "",
+      time: toClock(apt.time),
       duration: apt.duration || 30,
       amount: apt.amount || 0,
       status: apt.status || "SCHEDULED",
@@ -97,7 +108,7 @@ export default function Appointments() {
       setEditingAppointment(null);
       await loadAppointments();
     } catch (err) {
-      alert("Failed to update appointment: " + err.message);
+      notify("Failed to update appointment: " + err.message);
     } finally {
       setSavingEdit(false);
     }
@@ -105,6 +116,7 @@ export default function Appointments() {
 
   const loadAppointments = useCallback(async () => {
     try {
+      setLoadError("");
       if (token) {
         const res = await fetchAppointments(token);
         if (res.success) {
@@ -118,7 +130,7 @@ export default function Appointments() {
         }
       }
     } catch (err) {
-      console.error("Failed to load appointments:", err);
+      setLoadError(err.message || "Unable to load appointments.");
     } finally {
       setLoading(false);
     }
@@ -127,6 +139,7 @@ export default function Appointments() {
   useEffect(() => {
     loadAppointments();
     if (token) {
+      fetchEmployees(token).then(res => setStaff((res.data || res.employees || []).filter(e => e.status === "ACTIVE"))).catch(()=>setStaff([]));
       fetchBookingServices(token)
         .then((res) => {
           if (res.success && res.data) setServicesList(res.data);
@@ -195,7 +208,7 @@ export default function Appointments() {
         prev.map((a) => (a._id === id ? { ...a, status: newStatus } : a))
       );
     } catch (err) {
-      alert(err.message || "Failed to update appointment status");
+      notify(err.message || "Failed to update appointment status");
     }
   };
 
@@ -207,7 +220,7 @@ export default function Appointments() {
         prev.map((a) => (a._id === id ? { ...a, paymentStatus: newPayment } : a))
       );
     } catch (err) {
-      alert(err.message || "Failed to update payment status");
+      notify(err.message || "Failed to update payment status");
     }
   };
 
@@ -218,7 +231,7 @@ export default function Appointments() {
         await deleteAppointment(id, token);
         setAppointments((prev) => prev.filter((a) => a._id !== id));
       } catch (err) {
-        alert(err.message || "Failed to cancel appointment");
+        notify(err.message || "Failed to cancel appointment");
       }
     }
   };
@@ -287,11 +300,11 @@ export default function Appointments() {
     try {
       const res = await updateBookingServices(servicesList, token);
       if (res.success) {
-        alert("Booking services updated! Your public booking page is now live with these services.");
+        notify("Booking services updated! Your public booking page is now live with these services.");
         setServicesModalOpen(false);
       }
     } catch (err) {
-      alert("Failed to save services: " + err.message);
+      notify("Failed to save services: " + err.message);
     } finally {
       setSavingServices(false);
     }
@@ -299,7 +312,7 @@ export default function Appointments() {
 
   // Export CSV
   const exportCSV = () => {
-    if (appointments.length === 0) return alert("No appointments to export.");
+    if (filteredAppointments.length === 0) return notify("No appointments to export.");
 
     const headers = [
       "Appointment ID",
@@ -340,7 +353,7 @@ export default function Appointments() {
     const todayStr = new Date().toISOString().slice(0, 10);
 
     return appointments.filter((item) => {
-      const matchesSearch =
+      const matchesSearch = !search.trim() ||
         item.customer?.name?.toLowerCase().includes(search.trim().toLowerCase()) ||
         item.service?.toLowerCase().includes(search.trim().toLowerCase()) ||
         item.employee?.toLowerCase().includes(search.trim().toLowerCase()) ||
@@ -450,7 +463,7 @@ export default function Appointments() {
         })}
       </section>
 
-      {/* Search & Filter Toolbar */}
+      {loadError && <p role="alert" className="text-rose-300">{loadError} <button onClick={loadAppointments}>Retry</button></p>}
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="relative w-full max-w-md">
@@ -556,7 +569,7 @@ export default function Appointments() {
 
                   <td>
                     <select
-                      value={item.paymentStatus || "PENDING"}
+                      disabled={!!item.invoiceNumber} value={item.paymentStatus || "PENDING"}
                       onChange={(e) => handlePaymentChange(item._id, e.target.value)}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold border outline-none cursor-pointer ${
                         item.paymentStatus === "PAID"
@@ -566,6 +579,7 @@ export default function Appointments() {
                           : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                       }`}
                     >
+                      {item.invoiceNumber && !["PENDING","PAID","REFUNDED"].includes(item.paymentStatus) && <option>{item.paymentStatus}</option>}
                       <option value="PENDING" className="bg-slate-900 text-amber-400">Pending</option>
                       <option value="PAID" className="bg-slate-900 text-emerald-400">Paid</option>
                       <option value="REFUNDED" className="bg-slate-900 text-rose-400">Refunded</option>
@@ -574,7 +588,7 @@ export default function Appointments() {
 
                   <td>
                     <select
-                      value={item.status || "SCHEDULED"}
+                      disabled={!!item.invoiceNumber} value={item.status || "SCHEDULED"}
                       onChange={(e) => handleStatusChange(item._id, e.target.value)}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold border outline-none cursor-pointer ${
                         item.status === "COMPLETED"
@@ -591,6 +605,7 @@ export default function Appointments() {
                   </td>
 
                   <td className="p-4 text-right space-x-2">
+                    {item.invoiceNumber ? <Link className="text-indigo-300" to={"/billing/invoices?q="+item.invoiceNumber}>View invoice</Link> : item.status === "COMPLETED" && item.paymentStatus === "PENDING" && <Link className="text-indigo-300" to={"/billing/create?appointment="+item._id}>Create invoice</Link>}
                     <button
                       onClick={() => handleWhatsAppShare(item)}
                       className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-1.5 text-xs text-emerald-400 hover:bg-emerald-500/20 transition cursor-pointer"
@@ -599,14 +614,14 @@ export default function Appointments() {
                       <MessageSquare size={14} />
                     </button>
                     <button
-                      onClick={() => openEditAppointmentModal(item)}
+                      disabled={!!item.invoiceNumber} onClick={() => openEditAppointmentModal(item)}
                       className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-1.5 text-indigo-400 hover:bg-indigo-500/20 transition cursor-pointer"
                       title="Edit Appointment"
                     >
                       <Pencil size={14} />
                     </button>
                     <button
-                      onClick={() => handleDelete(item._id, item.customer?.name)}
+                      disabled={!!item.invoiceNumber} onClick={() => handleDelete(item._id, item.customer?.name)}
                       className="rounded-lg border border-rose-500/30 p-1.5 text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
                       title="Cancel & Delete"
                     >
@@ -853,9 +868,10 @@ export default function Appointments() {
                     required
                     list="apt-services-list"
                     value={editForm.service}
-                    onChange={(e) => setEditForm((p) => ({ ...p, service: e.target.value }))}
+                    onChange={e => { const service=servicesList.find(row=>row.name===e.target.value); setEditForm(p=>({...p,service:e.target.value,...(service ? {amount:service.price,duration:service.duration} : {})})); }}
                     className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                   />
+                  <datalist id="edit-staff">{staff.map(row=><option key={row._id} value={row.name}>{row.role}</option>)}</datalist>
                   <datalist id="apt-services-list">
                     {servicesList.map((svc, idx) => (
                       <option key={idx} value={svc.name}>
@@ -869,7 +885,7 @@ export default function Appointments() {
                   <label className="block text-xs font-medium text-slate-400 mb-1">Specialist / Staff</label>
                   <input
                     type="text"
-                    value={editForm.employee}
+                    list="edit-staff" value={editForm.employee}
                     onChange={(e) => setEditForm((p) => ({ ...p, employee: e.target.value }))}
                     className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                   />
@@ -900,9 +916,9 @@ export default function Appointments() {
                 <div>
                   <label className="block text-xs font-medium text-slate-400 mb-1">Time</label>
                   <input
-                    type="text"
+                    type="time" required
                     value={editForm.time}
-                    placeholder="e.g. 10:30 AM"
+                    aria-label="Appointment time"
                     onChange={(e) => setEditForm((p) => ({ ...p, time: e.target.value }))}
                     className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                   />

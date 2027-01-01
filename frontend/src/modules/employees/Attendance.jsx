@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
@@ -128,7 +129,7 @@ export default function Attendance() {
     e.preventDefault();
     if (!editRecord) return;
     if (!editForm.reason.trim()) {
-      alert("A valid correction reason is required to maintain the audit trail.");
+      notify("A valid correction reason is required to maintain the audit trail.");
       return;
     }
 

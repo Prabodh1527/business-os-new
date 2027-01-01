@@ -42,7 +42,7 @@ export const updateAppointment = async (id, data, token) => {
     headers: getHeaders(token),
     body: JSON.stringify(data),
   });
-  if (!response.ok) throw new Error("Failed to update appointment");
+  if (!response.ok) throw new Error((await response.json()).message || "Failed to update appointment");
   return response.json();
 };
 

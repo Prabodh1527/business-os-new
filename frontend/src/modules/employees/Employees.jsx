@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
@@ -34,20 +35,8 @@ export default function Employees() {
     status: "ACTIVE",
   });
 
-  const [rolesMaster, setRolesMaster] = useState([
-    "Store Manager",
-    "Senior Specialist",
-    "Staff Stylist",
-    "Frontdesk / Receptionist",
-    "Inventory Supervisor",
-  ]);
-  const [departmentsMaster, setDepartmentsMaster] = useState([
-    "Operations",
-    "Customer Service",
-    "Inventory & Logistics",
-    "Finance & Accounts",
-    "Marketing & Growth",
-  ]);
+  const [rolesMaster, setRolesMaster] = useState([]);
+  const [departmentsMaster, setDepartmentsMaster] = useState(["Operations"]);
 
   const loadEmployees = useCallback(async () => {
     try {
@@ -64,7 +53,9 @@ export default function Employees() {
           setRolesMaster(rolesRes.data.masters.map((m) => m.name));
         }
         if (deptRes.data?.masters?.length > 0) {
-          setDepartmentsMaster(deptRes.data.masters.map((m) => m.name));
+          const names = deptRes.data.masters.map(m=>m.name);
+          setDepartmentsMaster(names);
+          setForm(row=>names.includes(row.department) ? row : {...row,department:names[0]});
         }
       }
     } catch (err) {
@@ -119,7 +110,7 @@ export default function Employees() {
   const handleAddEmployee = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.email.trim()) {
-      alert("Name and email are required.");
+      notify("Name and email are required.");
       return;
     }
 
@@ -128,7 +119,7 @@ export default function Employees() {
       const res = await createEmployee(form, token);
       if (res.success) {
         if (res.temporaryPassword) window.prompt(res.message + " Copy it now. It will only be shown once.", res.temporaryPassword);
-        else alert(res.message || "Employee added successfully.");
+        else notify(res.message || "Employee added successfully.");
         setForm({
           name: "",
           role: "",
@@ -142,7 +133,7 @@ export default function Employees() {
         await loadEmployees();
       }
     } catch (err) {
-      alert(err.message || "Failed to add employee.");
+      notify(err.message || "Failed to add employee.");
     } finally {
       setSubmitting(false);
     }
@@ -155,7 +146,7 @@ export default function Employees() {
         prev.map((emp) => (emp._id === id ? { ...emp, status: newStatus } : emp))
       );
     } catch (err) {
-      alert(err.message || "Failed to update employee status.");
+      notify(err.message || "Failed to update employee status.");
     }
   };
 
@@ -165,16 +156,16 @@ export default function Employees() {
         await deleteEmployee(id, token);
         setEmployees((prev) => prev.filter((emp) => emp._id !== id));
       } catch (err) {
-        alert(err.message || "Failed to delete employee.");
+        notify(err.message || "Failed to delete employee.");
       }
     }
   };
 
   const exportCSV = () => {
-    if (employees.length === 0) return alert("No employees to export.");
+    if (filteredEmployees.length === 0) return notify("No employees to export.");
 
     const headers = ["Employee ID", "Name", "Role", "Phone", "Email", "Salary", "Join Date", "Status"];
-    const rows = employees.map((emp) => [
+    const rows = filteredEmployees.map((emp) => [
       emp.employeeId || emp._id,
       `"${emp.name}"`,
       `"${emp.role || ""}"`,
@@ -317,7 +308,7 @@ export default function Employees() {
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white outline-none focus:border-indigo-500 cursor-pointer"
               >
-                {departmentsMaster.map((d, idx) => (
+                {[...new Set([...departmentsMaster, form.department])].filter(Boolean).map((d, idx) => (
                   <option key={idx} value={d}>
                     {d}
                   </option>

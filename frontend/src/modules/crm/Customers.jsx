@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 // frontend/src/modules/crm/Customers.jsx
@@ -40,7 +41,7 @@ export default function Customers() {
         await deleteCustomer(id, token);
         setCustomers((prev) => prev.filter((c) => c._id !== id));
       } catch (err) {
-        alert(err.message || "Failed to delete customer");
+        notify(err.message || "Failed to delete customer");
       }
     }
   };

@@ -93,7 +93,7 @@ router.post('/', async (req, res) => {
       price: Number(price ?? unitPrice ?? 0),
       unitPrice: Number(unitPrice ?? price ?? 0),
       costPrice: Number(costPrice ?? 0),
-      taxRate: Number(taxRate ?? 18),
+      taxRate: Number(taxRate ?? 0),
       quantity: finalQuantity,
       stockQuantity: finalQuantity,
       minStockThreshold: threshold,
@@ -169,7 +169,7 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Item not found in workspace' });
     }
 
-    if (updated.quantity <= (updated.minStockThreshold || 5)) {
+    if (updated.quantity <= (updated.minStockThreshold ?? 5)) {
       notifyInventoryAlert({
         tenantId: req.tenantId,
         item: updated,

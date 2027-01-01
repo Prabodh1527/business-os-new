@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Send, Bot, User, Sparkles, Loader2, ArrowRight, Database, Volume2, Mic, MicOff, SunMedium, ExternalLink, RotateCcw, Square } from "lucide-react";
@@ -69,7 +70,7 @@ export default function AIChat() {
   // Text-to-Speech (Read Aloud)
   const toggleSpeak = (text, index) => {
     if (!("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported in this browser.");
+      notify("Text-to-speech is not supported in this browser.");
       return;
     }
 
@@ -114,7 +115,7 @@ export default function AIChat() {
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Voice input is not supported in this browser. Please try Google Chrome or Edge.");
+      notify("Voice input is not supported in this browser. Please try Google Chrome or Edge.");
       return;
     }
 

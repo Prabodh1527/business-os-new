@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useCallback, useMemo, useState } from "react";
@@ -51,7 +52,7 @@ export default function ArchivedEmployees() {
       const res = await fetchArchivedEmployeeById(id, token);
       setSelectedArchive(res.archivedEmployee || res.data);
     } catch (err) {
-      alert(err.message || "Failed to load full archive record.");
+      notify(err.message || "Failed to load full archive record.");
     } finally {
       setDetailLoading(false);
     }

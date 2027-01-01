@@ -1,3 +1,4 @@
+import NoticeCenter from "@/components/common/NoticeCenter";
 import { useAuth } from "@/context/AuthContext";
 import AppRoutes from "@/routes/AppRoutes";
 
@@ -12,5 +13,5 @@ export default function App() {
     );
   }
 
-  return <AppRoutes />;
+  return <><NoticeCenter /><AppRoutes /></>;
 }

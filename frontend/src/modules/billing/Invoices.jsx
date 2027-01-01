@@ -1,3 +1,5 @@
+import { notify } from "@/utils/notice";
+import { useSearchParams } from "react-router-dom";
 import { useMasterOptions } from "@/hooks/useMasterOptions";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
@@ -25,7 +27,8 @@ export default function Invoices() {
   const [oldest, setOldest] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const methods = useMasterOptions("Payment Method");
-  const [search, setSearch] = useState("");
+  const [queryParams] = useSearchParams();
+  const [search, setSearch] = useState(queryParams.get("q") || "");
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
   // Payment Modal State
@@ -100,12 +103,12 @@ export default function Invoices() {
         : paymentModal.invoice.grandTotal;
 
     if (isNaN(amountNum) || amountNum <= 0) {
-      alert("Please enter a valid amount greater than 0.");
+      notify("Please enter a valid amount greater than 0.");
       return;
     }
 
     if (amountNum > balance) {
-      alert(`Payment cannot exceed the outstanding balance (₹${balance}).`);
+      notify(`Payment cannot exceed the outstanding balance (₹${balance}).`);
       return;
     }
 
@@ -115,7 +118,7 @@ export default function Invoices() {
       setPaymentModal({ open: false, invoice: null, amount: "" });
       await loadInvoices();
     } catch (err) {
-      alert(err.message || "Failed to record payment.");
+      notify(err.message || "Failed to record payment.");
     } finally {
       setSubmittingPayment(false);
     }
@@ -127,7 +130,7 @@ export default function Invoices() {
       await updateInvoiceStatus(id, newStatus, token);
       await loadInvoices();
     } catch (err) {
-      alert(err.message || "Failed to update status.");
+      notify(err.message || "Failed to update status.");
     }
   };
 
@@ -138,13 +141,13 @@ export default function Invoices() {
       await deleteInvoice(id, token);
       setInvoices((prev) => prev.filter((i) => i._id !== id));
     } catch (err) {
-      alert(err.message || "Failed to delete invoice");
+      notify(err.message || "Failed to delete invoice");
     }
   };
 
   // Export Table to CSV
   const exportToCSV = () => {
-    if (filteredInvoices.length === 0) return alert("No invoices available to export.");
+    if (filteredInvoices.length === 0) return notify("No invoices available to export.");
 
     const headers = [
       "Invoice Number",
@@ -184,7 +187,7 @@ export default function Invoices() {
     try {
       await downloadInvoicePdf(selectedInvoice._id, selectedInvoice.invoiceNumber, token);
     } catch (err) {
-      alert("Failed to download invoice PDF: " + err.message);
+      notify("Failed to download invoice PDF: " + err.message);
     }
   };
 
@@ -196,9 +199,9 @@ export default function Invoices() {
 
     try {
       const res = await emailInvoice(invoice._id, emailPrompt.trim(), token);
-      alert(res.message || "Invoice successfully emailed!");
+      notify(res.message || "Invoice successfully emailed!");
     } catch (err) {
-      alert("Failed to send invoice email: " + err.message);
+      notify("Failed to send invoice email: " + err.message);
     }
   };
 

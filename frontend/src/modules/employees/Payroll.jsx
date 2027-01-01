@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
@@ -216,7 +217,7 @@ export default function Payroll() {
         token
       );
     } catch (err) {
-      alert(err.message || "Failed to download payslip PDF");
+      notify(err.message || "Failed to download payslip PDF");
     }
   };
 

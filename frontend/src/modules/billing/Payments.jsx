@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { useState, useEffect, useMemo } from "react";
 import {
@@ -108,7 +109,7 @@ export default function Payments() {
   );
 
   const exportPaymentsCSV = () => {
-    if (filteredPayments.length === 0) return alert("No payments to export.");
+    if (filteredPayments.length === 0) return notify("No payments to export.");
 
     const headers = ["Transaction / Invoice ID", "Customer", "Method", "Amount Paid", "Date", "Status"];
     const rows = filteredPayments.map((p) => [

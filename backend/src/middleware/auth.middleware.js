@@ -51,9 +51,9 @@ export const protect = async (req, res, next) => {
       if (!req.employee) return reject();
       const module = req.baseUrl.split("/").pop().toLowerCase();
       req.disabled = tenant.staffAccess?.find(row => row.title === user.jobTitle)?.disabled || [];
-      const permission = { appointments: "schedule", payroll: "payslips", masters: "leaves" }[module] || module;
+      const permission = { appointments: "schedule", payroll: "payslips", masters: req.query.type === "Task Priority" ? "tasks" : "leaves" }[module] || module;
       if (req.disabled.includes(permission) || !employeeRoutes[module]?.test(req.method + " " + req.path) ||
-          (module === "masters" && req.query.type !== "Leave Type")) {
+          (module === "masters" && !["Leave Type","Task Priority"].includes(req.query.type))) {
         return res.status(403).json({ success: false, message: "This action requires owner access." });
       }
     } else if (!["OWNER", "ADMIN"].includes(user.role)) {

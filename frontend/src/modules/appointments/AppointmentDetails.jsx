@@ -72,9 +72,11 @@ export default function AppointmentDetails() {
         </div>
 
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
 
-          <button
+          {appointment.invoiceNumber ? <button className="text-indigo-300" onClick={()=>navigate("/billing/invoices?q="+appointment.invoiceNumber)}>View {appointment.invoiceNumber}</button> :
+            appointment.status === "COMPLETED" && appointment.paymentStatus === "PENDING" && <button className="rounded-xl bg-indigo-600 px-4 py-2 text-white" onClick={()=>navigate("/billing/create?appointment="+id)}>Create invoice</button>}
+          <button disabled={!!appointment.invoiceNumber}
             onClick={() => navigate("/appointments?edit=" + id)}
             className="flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 hover:border-indigo-500"
           >

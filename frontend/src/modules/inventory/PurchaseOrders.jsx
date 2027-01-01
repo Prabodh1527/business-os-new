@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { fetchInventory } from "@/api/inventory.api";
 import { usePageLoad } from "@/hooks/usePageLoad";
@@ -108,7 +109,7 @@ export default function PurchaseOrders() {
       });
       await loadData();
     } catch (err) {
-      alert(err.message || (editingOrder ? "Failed to update PO" : "Failed to create PO"));
+      notify(err.message || (editingOrder ? "Failed to update PO" : "Failed to create PO"));
     } finally {
       setSubmitting(false);
     }
@@ -121,7 +122,7 @@ export default function PurchaseOrders() {
         prev.map((o) => (o._id === id ? { ...o, status: newStatus } : o))
       );
     } catch (err) {
-      alert(err.message || "Failed to update status");
+      notify(err.message || "Failed to update status");
     }
   };
 
@@ -131,7 +132,7 @@ export default function PurchaseOrders() {
       await deletePurchaseOrder(id, token);
       setOrders((prev) => prev.filter((o) => o._id !== id));
     } catch (err) {
-      alert(err.message || "Failed to delete order");
+      notify(err.message || "Failed to delete order");
     }
   };
 

@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 // frontend/src/modules/crm/CustomerProfile.jsx
 import { useState, useEffect } from "react";
 import { ArrowLeft, User, Phone, Mail, MapPin, Calendar, BadgeCheck, Edit, Trash2, NotebookPen } from "lucide-react";
@@ -38,7 +39,7 @@ export default function CustomerProfile() {
         await deleteCustomer(customerId, token);
         navigate("/crm");
       } catch (err) {
-        alert(err.message || "Failed to delete customer");
+        notify(err.message || "Failed to delete customer");
       }
     }
   };
@@ -60,12 +61,12 @@ export default function CustomerProfile() {
   }
 
   const formattedAddress = typeof customer.address === "object"
-    ? `${customer.address?.street || ""} ${customer.address?.city || ""} ${customer.address?.state || ""}`.trim() || "Address not provided"
+    ? `${customer.address?.street || ""} ${customer.address?.city || ""} ${customer.address?.state || ""} ${customer.address?.postalCode || ""} ${customer.address?.country || ""}`.trim() || "Address not provided"
     : customer.address || "Address not provided";
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <Link
             to="/crm"
@@ -78,7 +79,9 @@ export default function CustomerProfile() {
           <p className="mt-1 text-slate-400">Comprehensive customer records and history.</p>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
+          <Link className="rounded-xl bg-indigo-600 px-4 py-2 text-white" to={"/appointments/booking?customer="+customer._id}>Book appointment</Link>
+          <Link className="rounded-xl border border-slate-600 px-4 py-2" to={"/billing/create?customer="+customer._id}>Create invoice</Link>
           <button
             onClick={handleDelete}
             className="flex items-center gap-2 rounded-xl border border-red-500/30 px-4 py-2 text-red-400 hover:bg-red-500/10"
@@ -105,7 +108,7 @@ export default function CustomerProfile() {
 
           <div className="flex-1">
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold text-white">{customer.name}</h2>
+              <h2 className="text-2xl font-bold text-white">{customer.name}</h2>{customer.segment && <span className="text-indigo-300">{customer.segment}</span>}
               <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-400">
                 <BadgeCheck size={14} className="mr-1 inline" />
                 {customer.status || "ACTIVE"}

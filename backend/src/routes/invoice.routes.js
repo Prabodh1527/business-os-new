@@ -1,3 +1,5 @@
+import Appointment from "../models/appointment.model.js";
+import Customer from "../models/customer.model.js";
 import express from "express";
 import { saveWithStock, validateLines } from "../services/invoiceStock.js";
 import { createTransporter } from "../utils/email.js";
@@ -135,6 +137,22 @@ router.post("/", async (req, res) => {
       notes,
     } = req.body;
 
+    const sourceAppointment = req.body.sourceAppointment;
+    let customerId = req.body.customerId;
+    if (sourceAppointment) {
+      const booking = typeof sourceAppointment === "string" && /^[a-f0-9]{24}$/i.test(sourceAppointment) &&
+        await Appointment.findOne({_id:sourceAppointment, tenantId:req.tenantId, status:"COMPLETED"}).lean();
+      if (!booking || booking.paymentStatus !== "PENDING") {
+        return res.status(400).json({success:false,message:"Choose a completed, unpaid appointment from this workspace."});
+      }
+      if (await Invoice.exists({tenantId:req.tenantId,sourceAppointment})) {
+        return res.status(409).json({success:false,message:"An invoice already exists for that appointment."});
+      }
+      customerId = booking.customerId;
+      if (customer?.name !== booking.customer.name) return res.status(400).json({success:false,message:"The customer must match the appointment."});
+    } else if (customerId && !await Customer.exists({_id:customerId,tenantId:req.tenantId})) {
+      return res.status(400).json({success:false,message:"Select a customer from this workspace."});
+    }
     const customerName = typeof customer === "string" ? customer : customer?.name;
 
     if (!customerName || !items || items.length === 0) {
@@ -170,6 +188,7 @@ router.post("/", async (req, res) => {
     const invoiceNumber = `INV-${randomSuffix}`;
 
     const newInvoice = new Invoice({
+      sourceAppointment, customerId,
       tenantId: req.tenantId,
       userId: req.user?._id,
       invoiceNumber,
@@ -206,7 +225,7 @@ router.post("/", async (req, res) => {
       data: newInvoice,
     });
   } catch (error) {
-    if (!error.status) console.error("Invoice Creation Error:", error);
+    if (error.code === 11000) return res.status(409).json({success:false,message:"Invoice already exists. Refresh Billing."});
     return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });

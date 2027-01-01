@@ -72,7 +72,7 @@ test("Business OS isolated HTTP workflows", async t => {
     const service = { type: "Services", name: "Design", value: { price: 280, duration: 45 } };
     const entry = await request("masters", token, service, 201);
     await request("masters", token, { ...service, name: "design" }, 409);
-    assert.equal((await request("masters", b.token)).data.length, 0);
+    assert.equal((await request("masters?type=Services", b.token)).data.length, 0);
     await request("masters/" + entry.data._id, token, { name: "Review" }, 200, "PATCH");
     assert.equal((await request("appointments/services", token)).data[0].name, "Review");
     assert.equal((await request(route)).data.services[0].price, 280);
@@ -90,7 +90,7 @@ test("Business OS isolated HTTP workflows", async t => {
     await request("appointments/services", token, { services: [] }, 200, "PUT");
     assert.deepEqual((await request(route)).data.services, []);
     await request("masters", token, { type: "Leave Type", name: "Study" }, 201);
-    assert.equal((await request("masters?type=Leave%20Type", staff.token)).data[0].name, "Study");
+    assert.ok((await request("masters?type=Leave%20Type", staff.token)).data.some(row => row.name === "Study"));
   });
   await t.test("stock, failed reservations, custom payments and rounding", async () => {
     const p = (await request("inventory", token, { name: "Paper", sku: "P1", quantity: 5, minStockThreshold: 3, taxRate: 7.5 }, 201)).data;
@@ -182,11 +182,41 @@ test("Business OS isolated HTTP workflows", async t => {
     await request("tenant/me", b.token, null, 401);
     const rotated = await request("auth/login", null, { email, password: next });
     await request("tenant/me", rotated.token);
+    b.token = rotated.token;
   });
   if (process.env.BROWSER_TESTS === "1") {
     const { checkBrowser } = await import("./browser.mjs");
     await checkBrowser({t,server,request,token,a,employee,password});
   }
+  await t.test("configuration lifecycle, CRM to booking, invoice and reporting", async () => {
+    const defaults = await request("masters?type=Payment%20Method",token);
+    assert.ok(defaults.data.some(m => m.name === "Cash"));
+    const masterId = defaults.data[0]._id;
+    await request("masters/" + masterId, token, {isActive:false}, 200, "PATCH");
+    await request("masters/defaults", token, {});
+    assert.equal((await request("masters?type=Payment%20Method",token)).data.length,defaults.data.length-1);
+    assert.ok((await request("masters?includeInactive=true",token)).data.some(m => m._id === masterId && !m.isActive));
+    await request("masters/" + masterId,b.token,{isActive:true},404,"PATCH");
+    await request("masters/" + masterId,token,{isActive:true},200,"PATCH");
+    const customer = (await request("customers",token,{name:"Jordan",phone:"555-125-4567",segment:"Business"},201)).data;
+    await request("customers",token,{name:"Repeat",phone:"5551254567"},409);
+    const event = {customerId:customer._id,customer:{name:customer.name},employee:"Taylor",date:"2036-01-02",time:"10:00",duration:90,service:"Review",amount:90};
+    await request("appointments",token,{...event,employee:"Unknown"},409);
+    await request("appointments",token,{...event,date:"2035-01-02"},409);
+    const booking = (await request("appointments",token,event,201)).data;
+    await request("appointments",token,{...event,time:"11:00"},409);
+    await request("appointments/"+booking._id,staff.token,{status:"COMPLETED"},200,"PATCH");
+    const payload = {sourceAppointment:booking._id,customer:event.customer,items:[{name:event.service,quantity:1,unitPrice:90}]};
+    await request("invoices",b.token,payload,400);
+    const invoice = (await request("invoices",token,payload,201)).data;
+    assert.equal(invoice.customerId,customer._id);
+    await request("invoices",token,payload,409);
+    const before = (await request("analytics",token)).data.summary.totalRevenue;
+    await request("invoices/"+invoice._id+"/payment",token,{amount:90,paymentMethod:"Cash"});
+    assert.equal((await request("appointments/"+booking._id,token)).data.paymentStatus,"PAID");
+    assert.equal((await request("analytics",token)).data.summary.totalRevenue,before+90);
+    assert.equal((await request("reports/summary",token)).data.revenue.totalRevenue,before+90);
+  });
   await t.test("deactivation revokes existing access", async () => {
     await request("employees/" + employee.data._id, token, { status: "INACTIVE" }, 200, "PATCH");
     await request("employees/me", staff.token, null, 401);

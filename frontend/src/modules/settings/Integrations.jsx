@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import API from "@/api/axios";
 import { useState, useEffect, useCallback } from "react";
@@ -228,7 +229,7 @@ export default function Integrations() {
       setPrefsSuccess(true);
       setTimeout(() => setPrefsSuccess(false), 3500);
     } catch (err) {
-      alert("Failed to save preferences: " + (err.response?.data?.message || err.message));
+      notify("Failed to save preferences: " + (err.response?.data?.message || err.message));
     } finally {
       setSavingPrefs(false);
     }
@@ -243,7 +244,7 @@ export default function Integrations() {
         setLinkingToken(res.data);
       }
     } catch (err) {
-      alert("Failed to generate code: " + (err.response?.data?.message || err.message));
+      notify("Failed to generate code: " + (err.response?.data?.message || err.message));
     } finally {
       setGeneratingCode(false);
     }
@@ -257,7 +258,7 @@ export default function Integrations() {
       setAccountStatus({ linked: false, telegramUsername: "", telegramChatId: "" });
       setLinkingToken(null);
     } catch (err) {
-      alert("Failed to unlink: " + (err.response?.data?.message || err.message));
+      notify("Failed to unlink: " + (err.response?.data?.message || err.message));
     }
   };
 
@@ -266,12 +267,12 @@ export default function Integrations() {
     setDispatchingSummary(true);
     try {
       const res = await sendDailySummaryNow();
-      alert(res.message || "Daily Summary dispatched to administrators!");
+      notify(res.message || "Daily Summary dispatched to administrators!");
       // Reload logs
       const logsRes = await getTelegramLogs();
       if (logsRes.success) setLogs(logsRes.data || []);
     } catch (err) {
-      alert("Dispatch failed: " + (err.response?.data?.message || err.message));
+      notify("Dispatch failed: " + (err.response?.data?.message || err.message));
     } finally {
       setDispatchingSummary(false);
     }

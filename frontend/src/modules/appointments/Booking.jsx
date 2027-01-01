@@ -1,10 +1,10 @@
+import CustomerPicker from "@/components/common/CustomerPicker";
 import { useAppointmentStatuses } from "@/hooks/useMasterOptions";
-import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   Calendar,
   Clock,
-  User,
   Briefcase,
   FileText,
   IndianRupee,
@@ -27,7 +27,7 @@ export default function Booking() {
     customerPhone: "",
     employee: "",
     service: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: new Date().toLocaleDateString("sv-SE"),
     time: "10:00",
     duration: "30",
     amount: "0",
@@ -49,23 +49,12 @@ export default function Booking() {
     });
   };
 
-  const handleCustomerSelect = (e) => {
-    const selectedName = e.target.value;
-    const found = customers.find((c) => c.name === selectedName);
-    if (found) {
-      setFormData({
-        ...formData,
-        customer: found.name,
-        customerEmail: found.email || "",
-        customerPhone: found.phone || "",
-      });
-    } else {
-      setFormData({
-        ...formData,
-        customer: selectedName, customerEmail: "", customerPhone: "",
-      });
-    }
-  };
+  const [params] = useSearchParams();
+  const selectedId = params.get("customer");
+  const pickCustomer = useCallback(row => {
+    setFormData(previous => ({ ...previous, customerId: row._id, customer:row.name,
+      customerPhone:row.phone || "", customerEmail:row.email || "" }));
+  }, []);
   const [employees, setEmployees] = useState([]);
 
   const [services, setServices] = useState([]);
@@ -80,11 +69,15 @@ export default function Booking() {
         if (active) setError("Unable to load " + label + ". Refresh to try again.");
       }
     };
-    load(fetchCustomers, setCustomers, "customers");
+    load(fetchCustomers, rows=>{
+      setCustomers(rows);
+      const selected = rows.find(row => row._id === selectedId);
+      if (selected) pickCustomer(selected);
+    }, "customers");
     load(fetchEmployees, setEmployees, "employees");
     load(fetchBookingServices, setServices, "services");
     return () => { active = false; };
-  }, [token]);
+  }, [token, selectedId, pickCustomer]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -93,11 +86,16 @@ export default function Booking() {
       return;
     }
 
+    if (formData.employee && !employees.some(row => row.name === formData.employee && row.status === "ACTIVE")) {
+      setError("Choose an active employee from the list or leave the field empty.");
+      return;
+    }
     setLoading(true);
     setError("");
 
     try {
       const payload = {
+        customerId: formData.customerId,
         customer: {
           name: formData.customer.trim(),
           email: formData.customerEmail.trim(),
@@ -153,34 +151,15 @@ export default function Booking() {
             <label className="mb-2 block text-sm text-slate-300">
               Customer Name <span className="text-rose-400">*</span>
             </label>
-            <div className="relative">
-              <User
-                size={18}
-                className="absolute left-3 top-3.5 text-slate-500"
-              />
-              <input
-                type="text"
-                name="customer"
-                list="customer-suggestions"
-                value={formData.customer}
-                onChange={handleCustomerSelect}
-                placeholder="Type or pick a customer..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
-                required
-              />
-              <datalist id="customer-suggestions">
-                {customers.map((c) => (
-                  <option key={c._id} value={c.name} />
-                ))}
-              </datalist>
-            </div>
+            <CustomerPicker customers={customers} value={formData.customer} onPick={pickCustomer} name="customer" />
+            {formData.customerId && <p className="mt-1 text-xs text-slate-400">{formData.customerPhone} {formData.customerEmail}</p>}
           </div>
 
           <datalist id="staff-list">
               {employees.filter(row => row.status === "ACTIVE").map(row => <option key={row._id} value={row.name}>{row.role}</option>)}
             </datalist>
             <datalist id="service-list">
-              {services.map(row => <option key={row.name} value={row.name}>₹{row.price} · {row.duration} min</option>)}
+              {services.map(row => <option key={row.name} value={row.name}>{row.category} ₹{row.price} · {row.duration} min</option>)}
             </datalist>
             {/* Assigned Staff */}
           <div>
@@ -197,7 +176,7 @@ export default function Booking() {
                 name="employee" list="staff-list"
                 value={formData.employee}
                 onChange={handleChange}
-                placeholder="e.g. Sneha, Rohit"
+                placeholder="Choose active staff or leave unassigned"
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"
               />
             </div>
@@ -213,7 +192,7 @@ export default function Booking() {
               name="service" list="service-list"
               value={formData.service}
               onChange={handleChange}
-              placeholder="Haircut, Consultation, Spa..."
+              placeholder="Choose a service or enter a one-time service"
               className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none focus:border-indigo-500"
               required
             />
@@ -252,7 +231,7 @@ export default function Booking() {
               />
               <input
                 type="date"
-                name="date"
+                name="date" min={new Date().toLocaleDateString("sv-SE")}
                 value={formData.date}
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-white outline-none focus:border-indigo-500"

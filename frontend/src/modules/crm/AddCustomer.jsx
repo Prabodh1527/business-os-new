@@ -1,3 +1,4 @@
+import AddressFields from "./AddressFields";
 import { useMasterOptions } from "@/hooks/useMasterOptions";
 // frontend/src/modules/crm/AddCustomer.jsx
 import { useState } from "react";
@@ -24,27 +25,19 @@ export default function AddCustomer() {
       city: "",
       state: "",
       postalCode: "",
-      country: "India",
+      country: "",
     },
     notes: "",
   });
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    if (name.startsWith("address.")) {
-      const field = name.split(".")[1];
-      setForm((prev) => ({
-        ...prev,
-        address: { ...prev.address, [field]: value },
-      }));
-    } else {
-      setForm((prev) => ({ ...prev, [name]: value }));
-    }
+    setForm(prev => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name) {
+    if (!form.name.trim()) {
       setError("Customer name is required.");
       return;
     }
@@ -134,39 +127,7 @@ export default function AddCustomer() {
             />
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm text-slate-300">City</label>
-            <input
-              name="address.city"
-              value={form.address.city}
-              onChange={handleChange}
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-white outline-none focus:border-indigo-500"
-              placeholder="Bengaluru"
-            />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm text-slate-300">State / Region</label>
-            <input
-              name="address.state"
-              value={form.address.state}
-              onChange={handleChange}
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-white outline-none focus:border-indigo-500"
-              placeholder="Karnataka"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-2 block text-sm text-slate-300">Street Address</label>
-            <input
-              name="address.street"
-              value={form.address.street}
-              onChange={handleChange}
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-white outline-none focus:border-indigo-500"
-              placeholder="12 MG Road"
-            />
-          </div>
-
+          <AddressFields address={form.address} onChange={address=>setForm(prev=>({...prev,address}))} />
           <label className="block text-sm text-slate-300">
             Customer Segment
             <input className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white"

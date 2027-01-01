@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useCallback } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
@@ -49,20 +50,8 @@ export default function OwnerEmployeeProfile() {
   const [greetingOccasion, setGreetingOccasion] = useState("BIRTHDAY");
   const [greetingMsg, setGreetingMsg] = useState("");
 
-  const [rolesMaster, setRolesMaster] = useState([
-    "Store Manager",
-    "Senior Specialist",
-    "Staff Stylist",
-    "Frontdesk / Receptionist",
-    "Inventory Supervisor",
-  ]);
-  const [departmentsMaster, setDepartmentsMaster] = useState([
-    "Operations",
-    "Customer Service",
-    "Inventory & Logistics",
-    "Finance & Accounts",
-    "Marketing & Growth",
-  ]);
+  const [rolesMaster, setRolesMaster] = useState([]);
+  const [departmentsMaster, setDepartmentsMaster] = useState(["Operations"]);
 
   const [employee, setEmployee] = useState({
     _id: "",
@@ -222,7 +211,7 @@ export default function OwnerEmployeeProfile() {
 
   const handleSendGreeting = async () => {
     if (!employee.email) {
-      alert("Employee does not have a registered email address.");
+      notify("Employee does not have a registered email address.");
       return;
     }
     setSendingGreeting(true);
@@ -451,7 +440,7 @@ export default function OwnerEmployeeProfile() {
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-white outline-none focus:border-indigo-500"
                   />
                   <datalist id="profile-departments-list">
-                    {departmentsMaster.map((d, idx) => (
+                    {[...new Set([...departmentsMaster, employee.department])].filter(Boolean).map((d, idx) => (
                       <option key={idx} value={d} />
                     ))}
                   </datalist>

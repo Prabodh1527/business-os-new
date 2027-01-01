@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -76,7 +77,7 @@ export default function Appearance() {
         setSaved(false);
       }, 2500);
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to save appearance settings");
+      notify(err.response?.data?.message || "Failed to save appearance settings");
     } finally {
       setSaving(false);
     }

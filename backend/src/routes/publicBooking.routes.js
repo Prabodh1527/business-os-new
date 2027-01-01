@@ -1,3 +1,4 @@
+import { checkSchedule } from "../services/appointmentSchedule.js";
 import { randomUUID } from "node:crypto";
 import { bookingServices } from "../services/bookingServices.js";
 import express from "express";
@@ -21,15 +22,6 @@ const timeSlots = [
   "05:00 PM",
   "06:00 PM",
 ];
-
-function minutes(value) {
-  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(value);
-  if (!match) return NaN;
-  const [, hour, minute, period] = match;
-  const h = period ? Number(hour) % 12 + (period.toUpperCase() === "PM" ? 12 : 0) : Number(hour);
-  return h * 60 + Number(minute);
-}
-
 
 // Helper to find tenant by ID or name slug
 async function findTenantBySlugOrId(identifier) {
@@ -138,18 +130,8 @@ router.post("/:slug", async (req, res) => {
         new Date(date).toISOString().slice(0, 10) !== date || date < new Date().toISOString().slice(0, 10)) {
       return res.status(400).json({ success: false, message: "Check your contact details, service and appointment date." });
     }
-    if (!["Unassigned", "Any Available Specialist"].includes(employee)) {
-      if (await Employee.countDocuments({ tenantId, name: employee, status: "ACTIVE" }) !== 1) {
-        return res.status(400).json({ success: false, message: "Please choose an available specialist." });
-      }
-      const booked = await Appointment.find({ tenantId, employee, date, status: { $ne: "CANCELLED" } })
-        .select("time duration").lean();
-      const start = minutes(time);
-      if (booked.some(slot => minutes(slot.time) < start + Number(selected.duration || 30) &&
-          start < minutes(slot.time) + Number(slot.duration || 30))) {
-        return res.status(409).json({ success: false, message: "That time has been booked. Please choose another slot." });
-      }
-    }
+    const conflict = await checkSchedule(tenantId, { employee, date, time, duration: selected.duration });
+    if (conflict) return res.status(409).json({success:false, message:conflict});
 
     // 1. Create or upsert customer in CRM
     let customer = await Customer.findOne({
@@ -175,6 +157,7 @@ router.post("/:slug", async (req, res) => {
     const appointment = await Appointment.create({
       tenantId,
       appointmentId,
+      customerId: customer._id,
       customer: {
         name: customerName,
         phone: customerPhone,

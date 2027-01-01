@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { API_BASE } from "@/config/apiBase";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useCallback } from "react";
@@ -171,7 +172,7 @@ export default function WhatsAppIntegrationSection() {
         setTimeout(() => setPrefsSuccess(false), 3000);
       }
     } catch (err) {
-      alert("Failed to save preferences: " + (err.response?.data?.message || err.message));
+      notify("Failed to save preferences: " + (err.response?.data?.message || err.message));
     } finally {
       setSavingPrefs(false);
     }

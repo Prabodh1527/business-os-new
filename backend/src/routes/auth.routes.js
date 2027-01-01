@@ -1,3 +1,4 @@
+import { addDefaults } from "../services/masterDefaults.js";
 import mongoose from "mongoose";
 import express from "express";
 import bcrypt from "bcryptjs";
@@ -160,6 +161,7 @@ router.post("/register", async (req, res) => {
     await newUser.save({
       validateModifiedOnly: true,
     });
+    await addDefaults(tenant._id).catch(() => console.warn("Initial configuration incomplete. Retry from Masters."));
 
     // ------------------------------------------
     // GENERATE JWT

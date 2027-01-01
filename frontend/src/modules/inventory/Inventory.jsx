@@ -1,3 +1,5 @@
+import { notify } from "@/utils/notice";
+import StockOptions from "@/components/common/StockOptions";
 import PagedRows from "@/components/common/PagedRows";
 import { API_BASE } from "@/config/apiBase";
 import { usePageLoad } from "@/hooks/usePageLoad";
@@ -14,7 +16,7 @@ const INITIAL_FORM = {
   name: '',
   category: '',
   unitPrice: 0,
-  taxRate: 18,
+  taxRate: 0, supplier: "", unit: "",
   stockQuantity: 10,
   minStockThreshold: 5,
 };
@@ -178,7 +180,7 @@ export default function Inventory() {
       name: item.name || '',
       category: item.category || '',
       unitPrice: item.unitPrice ?? 0,
-      taxRate: item.taxRate ?? 18,
+      taxRate: item.taxRate ?? 0, supplier:item.supplier || "", unit:item.unit || "",
       stockQuantity: item.stockQuantity ?? 0,
       minStockThreshold: item.minStockThreshold ?? 5,
     });
@@ -202,7 +204,7 @@ export default function Inventory() {
       category: formData.category,
       unitPrice: priceNum,
       price: priceNum,
-      taxRate: taxNum,
+      taxRate: taxNum, supplier:formData.supplier, unit:formData.unit,
       stockQuantity: stockNum,
       stock: stockNum,
       quantity: stockNum,
@@ -222,7 +224,7 @@ export default function Inventory() {
 
       if (res.status === 401 || res.status === 403) {
         clearAuthAndRedirect();
-        alert('Session expired. Please log in again.');
+        notify('Session expired. Please log in again.');
         return;
       }
 
@@ -233,11 +235,11 @@ export default function Inventory() {
         setFormData(INITIAL_FORM);
         await fetchInventory();
       } else {
-        alert(data.message || 'Failed to save product.');
+        notify(data.message || 'Failed to save product.');
       }
     } catch (err) {
       console.error('Error saving product:', err);
-      alert('Network error while saving product.');
+      notify('Network error while saving product.');
     } finally {
       setSubmitting(false);
     }
@@ -253,7 +255,7 @@ export default function Inventory() {
 
       if (res.status === 401 || res.status === 403) {
         clearAuthAndRedirect();
-        alert('Session expired. Please log in again.');
+        notify('Session expired. Please log in again.');
         return;
       }
 
@@ -261,7 +263,7 @@ export default function Inventory() {
       if (data.success || res.ok) {
         fetchInventory();
       } else {
-        alert(data.message || 'Failed to delete product.');
+        notify(data.message || 'Failed to delete product.');
       }
     } catch (err) {
       console.error('Error deleting item:', err);
@@ -396,7 +398,7 @@ export default function Inventory() {
                     <td className="py-4 px-5 font-semibold text-slate-200">
                       ₹{item.unitPrice?.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-4 px-5 font-bold text-slate-100">{item.stockQuantity} units</td>
+                    <td className="py-4 px-5 font-bold text-slate-100">{item.stockQuantity} {item.unit || "units"}</td>
                     <td className="py-4 px-5">
                       <span
                         className={`px-2.5 py-1 rounded text-xs font-bold border ${
@@ -439,7 +441,7 @@ export default function Inventory() {
       {/* Modal Dialog */}
       {showModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-center p-4 z-50">
-          <div className="bg-[#111827] border border-slate-700 rounded-xl p-6 w-full max-w-lg shadow-2xl">
+          <div className="bg-[#111827] border border-slate-700 rounded-xl p-6 w-full max-w-lg shadow-2xl max-h-[90dvh] overflow-y-auto">
             <div className="flex justify-between items-center mb-5">
               <h2 className="text-xl font-bold text-white">
                 {editingId ? 'Edit Product' : 'Add Product to Inventory'}
@@ -506,7 +508,7 @@ export default function Inventory() {
                     type="number"
                     min="0"
                     step="any"
-                    value={formData.taxRate}
+                    list="stock-tax" max="100" value={formData.taxRate}
                     onChange={(e) => setFormData({ ...formData, taxRate: e.target.value })}
                     className="w-full bg-[#1A2234] border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-indigo-500"
                   />
@@ -515,6 +517,10 @@ export default function Inventory() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <StockOptions />
+                  <label className="mb-2 block text-slate-400">Unit
+                    <input list="unit-options" className="block w-full rounded-lg bg-slate-800 p-2" value={formData.unit} onChange={e=>setFormData({...formData,unit:e.target.value})}/>
+                  </label>
                   <label className="block text-slate-400 mb-1">Stock Count</label>
                   <input
                     type="number"
@@ -526,6 +532,9 @@ export default function Inventory() {
                   />
                 </div>
                 <div>
+                  <label className="mb-2 block text-slate-400">Supplier
+                    <input list="stock-suppliers" className="block w-full rounded-lg bg-slate-800 p-2" value={formData.supplier} onChange={e=>setFormData({...formData,supplier:e.target.value})}/>
+                  </label>
                   <label className="block text-slate-400 mb-1">Low-Stock Alert Limit</label>
                   <input
                     type="number"

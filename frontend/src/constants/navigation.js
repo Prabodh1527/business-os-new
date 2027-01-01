@@ -1,4 +1,5 @@
 import {
+  Bell, Wallet, ShoppingCart, Truck, SlidersHorizontal, Tags, HandCoins,
   LayoutDashboard,
   Users,
   CalendarDays,
@@ -16,13 +17,21 @@ import {
 } from "lucide-react";
 
 const ownerNavigation = [
+  { label:"Calendar", path:"/appointments/calendar", icon:CalendarRange },
+  { label:"Payments", path:"/billing/payments", icon:Wallet },
+  { label:"Expenses", path:"/billing/expenses", icon:HandCoins },
+  { label:"Products", path:"/inventory/products", icon:Tags },
+  { label:"Suppliers", path:"/inventory/suppliers", icon:Truck },
+  { label:"Purchase orders", path:"/inventory/purchase-orders", icon:ShoppingCart },
+  { label:"Masters", path:"/settings/masters", icon:SlidersHorizontal },
+  { label:"Notifications", path:"/notifications", icon:Bell },
   {
     label: "Dashboard",
     path: "/dashboard",
     icon: LayoutDashboard,
   },
   {
-    label: "CRM",
+    label: "Customers",
     path: "/crm",
     icon: Users,
   },
@@ -32,12 +41,12 @@ const ownerNavigation = [
     icon: CalendarDays,
   },
   {
-    label: "Billing",
+    label: "Invoices",
     path: "/billing/invoices",
     icon: Receipt,
   },
   {
-    label: "Inventory",
+    label: "Stock levels",
     path: "/inventory",
     icon: Package,
   },
@@ -122,6 +131,7 @@ const employeeNavigation = [
     path: "/employee/ai",
     icon: Bot,
   },
+  { label:"Notifications", path:"/employee/notifications", icon:Bell },
   {
     label: "Settings",
     path: "/employee/settings",

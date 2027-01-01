@@ -30,10 +30,12 @@ const invoiceSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
     },
+    sourceAppointment: { type: mongoose.Schema.Types.ObjectId, ref: "Appointment" },
     invoiceNumber: {
       type: String,
       required: true,
     },
+    customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer" },
     customer: {
       name: { type: String, required: true },
       email: { type: String, default: "" },
@@ -106,6 +108,8 @@ invoiceSchema.pre("validate", function (next) {
 
   next();
 });
+
+invoiceSchema.index({tenantId: 1, sourceAppointment: 1}, {unique:true, partialFilterExpression:{sourceAppointment:{$type:"objectId"}}});
 
 // Enforce unique invoice numbers within the same tenant
 invoiceSchema.index({ tenantId: 1, invoiceNumber: 1 }, { unique: true });

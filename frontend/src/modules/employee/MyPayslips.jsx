@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useCallback, useState } from "react";
 import { BadgeCheck, Eye, FileText, Printer, Download, X } from "lucide-react";
@@ -39,7 +40,7 @@ export default function MyPayslips() {
         token
       );
     } catch (err) {
-      alert(err.message || "Failed to download PDF payslip.");
+      notify(err.message || "Failed to download PDF payslip.");
     } finally {
       setDownloadingId(null);
     }

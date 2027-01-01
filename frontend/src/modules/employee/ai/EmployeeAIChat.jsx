@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Send, Bot, User, Sparkles, Loader2, Mic, MicOff, Volume2, VolumeX, RotateCcw, Calendar, CheckCircle2, Clock, ClipboardList, CalendarRange, Zap, SunMedium, TrendingUp, FileText } from "lucide-react";
@@ -45,7 +46,7 @@ export default function EmployeeAIChat() {
 
   const toggleSpeak = (text, index) => {
     if (!("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported in this browser.");
+      notify("Text-to-speech is not supported in this browser.");
       return;
     }
 
@@ -74,7 +75,7 @@ export default function EmployeeAIChat() {
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Voice input is not supported in this browser. Please use Google Chrome or Edge.");
+      notify("Voice input is not supported in this browser. Please use Google Chrome or Edge.");
       return;
     }
 

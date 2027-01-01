@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import PagedRows from "@/components/common/PagedRows";
 import { usePageLoad } from "@/hooks/usePageLoad";
 import { useState, useMemo, useCallback } from "react";
@@ -105,7 +106,7 @@ export default function Suppliers() {
       });
       await loadData();
     } catch (err) {
-      alert(err.message || (editingSupplier ? "Failed to update supplier" : "Failed to create supplier"));
+      notify(err.message || (editingSupplier ? "Failed to update supplier" : "Failed to create supplier"));
     } finally {
       setSubmitting(false);
     }
@@ -117,7 +118,7 @@ export default function Suppliers() {
       await deleteSupplier(id, token);
       setSuppliers((prev) => prev.filter((s) => s._id !== id));
     } catch (err) {
-      alert(err.message || "Failed to delete supplier");
+      notify(err.message || "Failed to delete supplier");
     }
   };
 

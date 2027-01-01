@@ -1,3 +1,4 @@
+import { notify } from "@/utils/notice";
 import { API_BASE } from "@/config/apiBase";
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
@@ -65,7 +66,7 @@ export default function PublicBookingPage() {
   const handleConfirmBooking = async (e) => {
     e.preventDefault();
     if (!clientName || !clientPhone) {
-      alert("Please enter your name and phone number.");
+      notify("Please enter your name and phone number.");
       return;
     }
 
@@ -93,7 +94,7 @@ export default function PublicBookingPage() {
         setStep(4); // Confirmed
       }
     } catch (err) {
-      alert(
+      notify(
         err.response?.data?.message ||
           "Failed to confirm booking. Please try again."
       );
