@@ -60,12 +60,31 @@ Keep credentials in backend/.env locally or in your host's private environment. 
 | MONGO_DNS_SERVERS | Optional comma-separated DNS resolver IPs for mongodb+srv connections. Leave unset for system DNS. For the confirmed Windows SRV issue use 8.8.8.8,1.1.1.1 if permitted by your network. Applies to the Node process resolver. Restart after editing. |
 | HOST, PORT | Listener interface and port. Set HOST to 0.0.0.0 when required by a container platform. |
 | CLIENT_URL, CORS_ORIGINS | Frontend origin for links and comma-separated allowed browser origins without trailing slashes. |
-| SMTP_USER, SMTP_PASS, SMTP_HOST, SMTP_PORT | Email delivery including recovery, invitations, invoices and payslips. Default host is smtp.gmail.com on 465. Use 587 for STARTTLS. SMTP_SERVICE can select a provider when HOST is omitted. |
+| SMTP settings | See Email setup and recovery below. |
 | GEMINI_API_KEY or GOOGLE_API_KEY, OLLAMA_URL | Optional AI services. Configure the selected provider in Settings. Only authorize a trusted Ollama endpoint. |
 | TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET | Optional bot and webhook verification. Configure a dedicated workspace bot and a matching secret header for incoming webhooks. |
 | WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET | Optional WhatsApp credentials and webhook signature verification. Use the workspace webhook URL and verification token displayed in Settings. |
 
 Do not share global provider credentials across unrelated businesses. Leave optional settings empty until the corresponding service has been provisioned. Subscription checkout and calendar synchronization require further development.
+
+## Email setup and recovery
+
+Keep these values only on the backend. Set them in backend/.env locally or in server secrets on the host. Restart after changes. A ZIP extraction needs its own settings.
+
+| Variable | Setting |
+| --- | --- |
+| SMTP_USER | Required login. For Gmail use the complete address of the sending account. |
+| SMTP_PASS | Required SMTP password. For Gmail use an active App Password for the same account with two-step verification enabled. Gmail grouping spaces are removed. Other providers retain spaces. |
+| SMTP_FROM | Optional single approved sender address. Defaults to SMTP_USER. Required if the login is not an email address. |
+| SMTP_HOST | Provider hostname. Defaults to smtp.gmail.com. |
+| SMTP_PORT | Defaults to 465. Use 587 for STARTTLS. |
+| SMTP_SECURE | Optional. Set true for TLS on 465 or false for mandatory STARTTLS on 587. Inferred from the port if omitted. |
+| SMTP_SERVICE | Optional legacy Nodemailer provider preset when SMTP_HOST is absent. Explicit host takes precedence. |
+| CLIENT_URL | Browser origin for employee login links, without a trailing slash. Set this to the deployed HTTPS site in production. |
+
+From the repository root, run `npm.cmd run check:smtp --prefix backend` to test configuration, TLS and authentication without sending a message or opening a database connection. For an authentication failure, check the account and App Password, confirm the provider permits SMTP, then repeat the check. Never share the password or paste it into a frontend setting. Restart the backend with `npm.cmd run dev --prefix backend` for backend-only development, or restart both services with `npm.cmd start`. Check Settings → Integrations for the last server authentication result.
+
+Owner signup uses direct registration. There is no verification email step. Reset codes expire in ten minutes and can be used once. An unconfirmed send invalidates that request. For employee invitations, an owner can share the one-time display of the temporary password through a secure channel when delivery is unavailable. If acceptance is uncertain, avoid resending sensitive information and have the employee rotate the password promptly. Payment, appointment, leave and task updates persist independently of email. Background messages have no persistent retry queue. Check the provider before retrying after a timeout. Bulk payroll includes previously emailed approved and paid records. Server acceptance never guarantees inbox delivery.
 
 ## Verification
 
@@ -82,6 +101,8 @@ try { node backend/test/workflows.test.js } finally { Remove-Item Env:BROWSER_TE
 ```
 
 To run the tablet registration flow in place of the main browser walkthrough, set both `BROWSER_TESTS` and `CHECK_SIGNUP` to `1` for a separate run of `node backend/test/workflows.test.js`. Clear both variables afterwards.
+
+The backend suite uses synthetic mail transports and constructs MIME in memory. Only the separate check:smtp command contacts the configured mail provider. Production startup verifies SMTP automatically.
 
 ## Deploy to staging
 

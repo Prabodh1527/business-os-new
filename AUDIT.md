@@ -1,5 +1,43 @@
 # Business OS release audit
 
+## Final review · 2 January 2027
+
+**Staging candidate. Public deployment is blocked by failed email authentication and outstanding environment checks.** This review continues release/business-os-audit from 2bcb6db. The release includes source, lockfiles, setup instructions and tests. See [file inventory](RELEASE-FILES.md) for the complete change list. Earlier rounds below are historical.
+
+### Email diagnosis
+
+A non-sending verification reached Gmail with the existing backend configuration. Authentication failed (AUTH). No message was sent, no recipient was used and no credentials were changed. The response does not identify whether the cause is the account, app password or provider policy. Resolve this using README and rerun `npm.cmd run check:smtp --prefix backend`. Inbox receipt, spam filtering and attachment delivery remain unverified.
+
+All SMTP calls share one transport. The service validates host, port, TLS mode, sender and recipient, checks acceptance for the intended address, and suppresses raw provider errors. Settings reports authentication separately from configuration. Account recovery removes unconfirmed codes, invitations retain the private owner fallback, and payroll reports skipped and rejected records. Mail is optional for saving payments and operational updates. Bulk payroll is limited to approved or paid statements and checks the current workspace employee address. Only approved staging recipients should be used for any future live test.
+
+### Evidence by area
+
+Browser checks used Chrome and a local production preview with external requests blocked. API checks used separate synthetic workspaces and a temporary MongoDB. The table separates exercised actions from navigation. It does not certify every button, browser or error state.
+
+| Area | Evidence and limits |
+| --- | --- |
+| Signup and onboarding | Tablet registration, custom industry, company details, defaults, empty CRM and dashboard. Owner login and staff login were separate. |
+| Dashboard, reporting and AI | API revenue before and after payment, report agreement, operating loss and health score. Desktop navigation through reports and AI pages. External model responses untested. |
+| CRM, appointments and billing | Created customer, searched by phone, assigned staff, tested conflicts, completion, linked invoice and payment. Verified history, duplicate rejection, stock rollback and receipt totals. Simulated invoice rejection and PDF acceptance. |
+| Inventory, procurement and expenses | Custom category and unit, stock adjustment, supplier and order creation, repeated receipt, quantity and loss checks. Product form supplier and tax suggestions, filter reset. |
+| Employees, tasks, attendance and leave | Created employee, private credential fallback, correct assignment, clock in/out, leave approval, attendance reflection, owner task completion and staff task creation, completion and deletion. Tested deactivation and restored access. |
+| Payroll | Approval required before emailing. Payment, recalculation, own PDF access, draft denial, simulated bulk failure and success with PDF. No bank transfer tested. |
+| Masters | Browser add, search, deactivate, restore and rename. Customer segment reuse. API defaults, inactive choices, appointment status and preserved product snapshot after rename/deactivation. All possible dependencies were not individually exercised. |
+| Files and notifications | Owner upload, filter, download, delete and isolation. Employee blocked from owner files. Notification screens and employee read-all API. No external notification delivery. |
+| Employee dashboard, settings and navigation | Staff profile update and protected fields, schedule search, leave selection, owner URL redirect, active task permission removal and restoration, profile menu and logout. API checks included foreign tenant and owner-only operations. |
+| Settings, integrations, subscription and public booking | Screen loads, settings navigation and selected booking API checks. Payment provider, plan changes, messaging webhooks and hosted callbacks remain unverified. |
+| Authentication and recovery | Invalid sessions, password rotation, no SMTP, failed-code removal, single-use reset and old-session rejection. Synthetic transports and an in-memory MIME message. Owner signup has no verification-email step. |
+
+### Final results and operating limits
+
+- Backend suite passed 18/18 including the parent test, 14 workflow subtests and three offline mail tests. Production startup on loopback returned a healthy response. The diagnostic correctly failed with missing settings.
+- Main Chrome run passed 15/15 including the reused HTTP suite and browser assertions inside the parent. Checked 45 desktop owner/public paths, ten employee route requests including an owner redirect, and ten mobile owner pages at 390 × 844 with zero measured horizontal overflow on those ten. Separate tablet registration passed at 768 × 1024 earlier in this review. Counts overlap. Browser automation tracked page exceptions and failed local HTTP responses. Exhaustive console warning review, other browsers, physical devices and screen readers remain unverified.
+- Frontend lint and production build passed. The main bundle was approximately 380 kB (121 kB gzip), with a separate chart chunk of 338 kB (99 kB gzip). No sustained load or memory soak test was performed. Bulk pay statements now use one workspace employee lookup for the batch. Employee permission refresh runs on focus and every 30 seconds while visible, with immediate API enforcement.
+- Removed 75 empty files, 66 unreferenced source files including a duplicate CRM client, two lint artifacts and their export rules. Removed six frontend dependencies and three redundant root dependencies. Kept configured styling helpers, migrations, local settings and useful tests. Checked package trees, frontend lockfile dry run and local PDF/QR resolution.
+- Before public rollout verify mail authentication, provider delivery with separate authorization, environment-specific integrations, HTTPS routing, backups and restore, existing data reconciliation, monitoring, realistic load and any required billing or subscription processing. Verify actual plan enforcement and external payments separately. No live tenant data was changed or used in the workflow tests.
+
+---
+
 ## Product quality update · January 2027
 
 **Staging candidate.** This pass continues release/business-os-audit after 5d1ea5d. It preserves local DNS settings and earlier fixes. All testing in this pass used temporary MongoDB instances with generated credentials, synthetic records and disabled email and messaging. The release archive contains the source and reproducible tests. It excludes credentials, node_modules, test artifacts and generated builds.
