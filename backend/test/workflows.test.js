@@ -102,6 +102,7 @@ test("Business OS isolated HTTP workflows", async t => {
     const invoice = (await request("invoices", token, order, 201)).data;
     const route = "invoices/" + invoice._id;
     assert.equal(invoice.grandTotal, 21.5);
+    await request(route, b.token, null, 404);
     await request(route + "/status", token, {status:"CANCELLED"}, 200, "PATCH");
     assert.equal((await product()).quantity, 5);
     await request(route + "/status", token, {status:"PENDING"}, 200, "PATCH");
@@ -168,6 +169,19 @@ test("Business OS isolated HTTP workflows", async t => {
     const pdf = await fetch("http://127.0.0.1:" + server.address().port + "/api/" + path + "/payslip",
       { headers: { Authorization: "Bearer " + staff.token } });
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
+  });
+  await t.test("workspace boundaries, recovery without SMTP and password rotation", async () => {
+    const email = "Beta@example.test";
+    for (const path of ["employees", "inventory", "appointments", "suppliers", "expenses"]) {
+      const response = await request(path, b.token);
+      assert.deepEqual(response.data, [], path);
+    }
+    await request("auth/forgot-password", null, { email }, 503);
+    const next = randomBytes(20).toString("hex");
+    await request("auth/update-password", b.token, { currentPassword: password, newPassword: next }, 200, "PUT");
+    await request("tenant/me", b.token, null, 401);
+    const rotated = await request("auth/login", null, { email, password: next });
+    await request("tenant/me", rotated.token);
   });
   if (process.env.BROWSER_TESTS === "1") {
     const { checkBrowser } = await import("./browser.mjs");

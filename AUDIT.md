@@ -16,3 +16,61 @@ React and Vite serve separate owner and employee routes. Express mounts inline h
 ## Verification strategy
 
 Use disposable MongoDB, synthetic accounts in two businesses and a fresh signing key. Exercise the real HTTP server without loading local credentials. Check owner and employee workflows separately. Run frontend lint, production build and browser checks. Record gaps explicitly. Never test against the configured business database.
+
+## Release assessment
+
+**Recommended for isolated staging and user acceptance testing. Public rollout remains pending.** Work continued on release/business-os-audit from baseline 5532f28. The changes preserve the existing product, client routes and MongoDB collections. No live migration, deployment, provider delivery or production data cleanup was performed. See [README.md](README.md) for reproducible setup, test commands, provider configuration, deployment and rollback.
+
+### Implemented changes and verification
+
+| Area | Findings and changes | Evidence and limits |
+| --- | --- | --- |
+| Authentication | Removed signing fallback and synthetic login, recheck current account and tenant, reject expired or revoked tokens, hash one-time recovery codes, throttle requests and remove mail diagnostic. | Tested owner registration and login, employee registration denial with existing address, invalid token, password change, session revocation and unavailable SMTP. Live code delivery remains unverified. |
+| Access | Enforce server-side employee routes and disabled modules. Resolve active staff records from the signed-in workspace. Ignore caller-supplied tenant identifiers and reject operator keys. | Tested two workspaces, private record reads, staff denials, immediate role changes, archive, restore and stale sessions. Coverage is representative. |
+| Staff | Connect clocking, leave approval, tasks and schedules. Preserve history during offboarding. Require payroll approval before payment. | HTTP tests cover attendance, assignment, approved leave, payroll calculation, approval, payment and personal PDF response. Payroll email and uncommon policy combinations remain unverified. |
+| Masters | Active tenant entries, duplicate checks, restoration and bulk deactivation. Booking services now carry real prices and durations. | Tested service create, rename, deactivate, restore, public and staff reads, custom status validation and leave selection. Reopen forms to refresh choices. |
+| CRM and booking | Public booking uses active business data and validates price, date, allowed slot, staff and overlaps. Replaced sample details with persisted records. | Tested customer create, update and isolation, booking price and duration, duplicate and invalid slots, employee schedule, status, search and detail navigation. |
+| Billing | Invoice edits reconcile linked inventory. Cancellation releases stock. Partial payments preserve method, date and amount. Quick status changes cannot wipe recorded payments. | Verified rollback on invalid product, cancel/reopen, edit, overpayment rejection, split payments, balance, stock return on delete, reported revenue and payment filtering. |
+| Inventory and spending | Linked purchase receipts change stock. Fixed threshold handling, inventory filters, expense choices and filtered exports. | Tested supplier, order and repeated receipt, expense creation, negative profit and inventory reset. Manual CSV review remains pending. |
+| Reporting | Corrected revenue and expense calculations, year selection and weekly attendance truncation. New receipts contribute on payment dates. | Compared dashboard, report totals and daily sales against synthetic records. Full historical and timezone reconciliation remains pending. |
+| Files | Workspace-scoped document upload, list, download and removal, with a 5 MB limit. | Verified exact bytes, denied access by another tenant and employee, and deletion. Malware scanning and storage quotas are pending. |
+| AI and integrations | Employee responses use personal records and permissions. Restricted provider endpoints, added webhook verification, hid sensitive values, unified SMTP and restored TLS certificate validation. Removed misleading payment and connection success states. | Verified route rendering and selected access restrictions. No external AI, email, Telegram or WhatsApp messages were sent. |
+| Usability | Repaired navigation and mobile overflow, route splitting, empty states, date and status filters, 20-row pagination across 16 tables, API URL normalization and missing imports. | Browser checks cover representative interactions and path loading. They do not validate every control or device. |
+
+### Master dependencies
+
+| Master | Used by |
+| --- | --- |
+| Services, Appointment Status | Staff booking, public services, appointment editing and filtering. Built-in lifecycle states remain available. |
+| Product Category, Units of Measurement | Inventory and product entry, catalog filtering and editing |
+| Supplier Category | Supplier records |
+| Customer Segment | Customer entry and CRM filtering |
+| Employee Role, Departments | Employee forms and job-title access settings |
+| Leave Type, Task Priority | Leave applications and task management |
+| Payment Method, Tax | Billing, payment recording and applicable invoice calculations |
+| Expense Category, Payment Method | Expense entry and reporting inputs |
+| Birthday & Anniversary Wishes | Greeting templates. External delivery pending. |
+
+Changing a category does not rewrite saved historical labels. Some forms retain default choices when no configured options exist. Unlinked manual invoice or procurement lines have no automatic stock effect. Deactivating services keeps older appointments intact.
+
+### Storage and upgrade notes
+
+- New or extended data includes user session versions, tenant staff access, service values, custom statuses, leave and payroll fields, customer segments, inventory units, linked order items, invoice receipts and stock-release state. Workspace files store metadata and binary content in MongoDB.
+- Existing paid totals without receipt details display as legacy amounts. Reports use the invoice issue or creation date for those totals. Original payment timestamps cannot be recovered from aggregates.
+- No destructive backfill was run. Review records missing employee IDs, duplicate names, old archive snapshots, previously cancelled invoices and unlinked stock lines on a backup copy. Ensure employee logins have matching active roster records. Check database indexes and permissions in staging.
+
+### Executed checks
+
+- Clean npm lockfile installs in disposable directories for root, backend and frontend passed. Node 24.18.0 was used.
+- Frontend ESLint passed with zero reported errors or warnings. Vite production build passed. Main JS bundle was 375.86 kB, 118.88 kB compressed. Vite development server returned the page and transformed entry. The separate smoke harness emitted an option deprecation warning.
+- Production entry point started on loopback with fresh MongoDB and returned a healthy /api/health response. SMTP was deliberately unavailable.
+- Browser checks used a built frontend, real HTTP API and a disposable MongoDB process. Chrome visited 29 desktop paths including public booking and 10 mobile staff requests including an owner-only redirect. The suite checks page errors, HTTP failures, expected paths, body width, configured service autofill, appointment search, date and reset controls, CRM pagination, stock filters, payment methods, mobile menu and leave type.
+- Final browser-enabled Node test run passed 11 of 11, comprising ten named workflow tests and their parent, with zero failures, cancellations or skips. Browser assertions run inside the parent. This is a functional regression suite, not a security certification.
+
+### Still pending before public release
+
+1. Validate legacy data on a restored staging copy. The legacy workspace deletion route validates database naming and ownership but separate database removal cannot guarantee erasure of all shared-collection records. Restrict the DELETE /api/auth/account endpoint at the deployment boundary until a complete retention and deletion process has been approved and tested.
+2. Stress-test simultaneous payments, stock changes, master duplicates and bookings. Stock compensation spans multiple documents without a database-wide transaction. Concurrent requests can still contend for a slot. Public slots are fixed and business timezone handling needs review.
+3. Complete independent authorization and dependency review, credential storage hardening, backup restoration and operational monitoring. Provider credentials stored in workspace configuration need managed encryption. Review legacy name and email assignment fallbacks. In-memory throttling needs a shared store for multiple instances.
+4. Verify recovery, email receipts, payslips, greetings, bot linking, webhooks and external AI using approved test accounts. Employee AI supplies record summaries. Subscription checkout, gateway settlement, refunds and calendar synchronization are incomplete.
+5. Finish manual acceptance testing of unexercised forms, accessibility, print and export fidelity, mobile owner screens, additional browsers and large datasets. Pagination currently operates on loaded records. Test the hosted configuration before inviting real businesses.

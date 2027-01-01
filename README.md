@@ -1,0 +1,77 @@
+# Business OS
+
+The owner workspace and employee portal share a React frontend, Express API and MongoDB. This is a source release for staging. Read [the audit](AUDIT.md) before using real records.
+
+## First run on Windows
+
+Use Node.js 24 with npm (tested with 24.18.0), a running MongoDB instance and a new empty development database. From the extracted project folder run these commands in PowerShell.
+
+```powershell
+npm.cmd ci
+npm.cmd ci --prefix backend
+npm.cmd ci --prefix frontend
+```
+
+For a new installation only, the following creates local settings with a random signing key. Existing settings are preserved. Substitute your own development URI if MongoDB runs elsewhere.
+
+```powershell
+if (!(Test-Path backend/.env)) {
+  $key = node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+  @(
+    'MONGO_URI=mongodb://127.0.0.1:27017/business_os_dev'
+    "JWT_SECRET=$key"
+    'HOST=127.0.0.1'
+    'PORT=5000'
+    'CLIENT_URL=http://localhost:5173'
+    'CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173'
+  ) | Set-Content -Encoding ascii backend/.env
+}
+if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
+npm.cmd start
+```
+
+Open [Business OS](http://localhost:5173) and check [API health](http://127.0.0.1:5000/api/health). Keep ports 5000 and 5173 free. If your machine resolves localhost only to IPv6, set `VITE_API_URL=http://127.0.0.1:5000` in frontend/.env and restart. Use Ctrl+C to stop both servers.
+
+1. Register an owner, complete workspace setup and check the business details in Settings.
+2. In Settings ? Masters, add services with prices and durations, categories, payment methods, tax rates, roles and leave types. Reopen dependent forms after changes.
+3. Add staff from Employees and review access by job title in Settings. If email is unavailable, share the temporary password shown to the owner through a private channel. Staff use Employee Login and should change the password.
+4. Add a product and a customer. Use a linked product on an invoice for automatic stock changes. Log payments individually to record the method and date. Use a linked line on a purchase order and mark it Received to replenish stock.
+5. Review the public booking link before sharing it. The page shows company contact details, active specialist names and configured services.
+
+## Configuration
+
+Keep credentials in backend/.env locally or in your host's private environment. Only the public API origin belongs in `frontend/.env` as `VITE_API_URL`. A trailing /api is accepted. Rebuild after changing the frontend environment.
+
+| Setting | Purpose |
+| --- | --- |
+| MONGO_URI, JWT_SECRET | Dedicated database URI and a stable random signing key for each environment. Changing the key ends existing sessions. |
+| HOST, PORT | Listener interface and port. Set HOST to 0.0.0.0 when required by a container platform. |
+| CLIENT_URL, CORS_ORIGINS | Frontend origin for links and comma-separated allowed browser origins without trailing slashes. |
+| SMTP_USER, SMTP_PASS, SMTP_HOST, SMTP_PORT | Email delivery including recovery, invitations, invoices and payslips. Default host is smtp.gmail.com on 465. Use 587 for STARTTLS. SMTP_SERVICE can select a provider when HOST is omitted. |
+| GEMINI_API_KEY or GOOGLE_API_KEY, OLLAMA_URL | Optional AI services. Configure the selected provider in Settings. Only authorize a trusted Ollama endpoint. |
+| TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET | Optional bot and webhook verification. Configure a dedicated workspace bot and a matching secret header for incoming webhooks. |
+| WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET | Optional WhatsApp credentials and webhook signature verification. Use the workspace webhook URL and verification token displayed in Settings. |
+
+Do not share global provider credentials across unrelated businesses. Leave optional settings empty until the corresponding service has been provisioned. Subscription checkout and calendar synchronization require further development.
+
+## Verification
+
+Run from the project root. The tests create disposable databases. The first run can require downloading the MongoDB binary. Production startup tests run on an ephemeral loopback port. The browser run needs installed Chrome and port 5173 free. Stop local development first.
+
+```powershell
+npm.cmd run lint --prefix frontend
+npm.cmd run build --prefix frontend
+npm.cmd test --prefix backend
+node backend/test/startup.mjs
+npm.cmd install --prefix .audit-tools --no-audit --no-fund playwright@1.66.1
+$env:BROWSER_TESTS='1'
+try { node backend/test/workflows.test.js } finally { Remove-Item Env:BROWSER_TESTS }
+```
+
+## Deploy to staging
+
+1. Provision a separate MongoDB database with backups and a restricted application user. Test restore on a copy. Review legacy employee links, stock and payment totals before importing older data.
+2. Configure backend secrets on the host, set NODE_ENV to production and use the HTTPS web origin for CLIENT_URL and CORS_ORIGINS. Set PORT to the host port. From the repository root run `npm ci --prefix backend --omit=dev` then `npm start --prefix backend`. Put TLS termination in front of Express and check GET /api/health. Start with one API instance because bot scheduling and login throttles are process-local.
+3. On the build host set VITE_API_URL to the HTTPS API origin. Run `npm ci --include=dev`, `npm ci --prefix frontend --include=dev` and `npm run build --prefix frontend`. Serve frontend/dist over HTTPS. Rewrite unknown frontend routes to index.html for direct links. Keep API requests on the API host.
+4. Check logins, owner and employee access, bookings, stock, reports and email using staging-only records and provider test accounts. Verify webhook signatures and tenant routing before enabling inbound events. Monitor logs and database backups.
+5. Keep the last tested frontend and API artifacts together for rollback. Reconcile changed records before any database restore. Complete the release gates in AUDIT.md before public rollout.
