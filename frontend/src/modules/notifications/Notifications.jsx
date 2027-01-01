@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useMemo, useState } from 'react';
 import {
   Bell,
   Package,
@@ -63,9 +64,7 @@ export default function Notifications() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+  usePageLoad(loadNotifications, loadNotifications);
 
   const handleMarkRead = async (id) => {
     try {

@@ -89,6 +89,7 @@ router.post('/', async (req, res) => {
       sku: sku || skuCode || `SKU-${Date.now()}`,
       name: name || productName || 'New Product',
       category: category || 'General',
+      unit: req.body.unit || '',
       price: Number(price ?? unitPrice ?? 0),
       unitPrice: Number(unitPrice ?? price ?? 0),
       costPrice: Number(costPrice ?? 0),

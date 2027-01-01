@@ -153,9 +153,10 @@ router.post("/chat", async (req, res) => {
         Attendance: Attendance.find(self).select("date checkIn checkOut status").sort({ date: -1 }),
       };
       let reply = "I can show your tasks, upcoming appointments, leave requests or attendance. Ask your manager about business policies.";
-      if (category) {
+      const permission = { Tasks: "tasks", Leave: "leaves", Appointments: "schedule", Attendance: "attendance" }[category];
+      if (category && !req.disabled.includes(permission)) {
         const records = await queries[category].limit(10).select("-_id").lean();
-        reply = category + " (up to 10 records)\n" + (records.map(row => Object.entries(row).map(([key, value]) => key + ": " + value).join(" ? ")).join("\n") || "No matching records.");
+        reply = category + " (up to 10 records)\n" + (records.map(row => Object.entries(row).map(([key, value]) => key + ": " + value).join(" · ")).join("\n") || "No matching records.");
       }
       return res.json({ success: true, reply, provider: "personal records" });
     }

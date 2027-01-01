@@ -1,21 +1,8 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import {
-  Users,
-  BadgeCheck,
-  IndianRupee,
-  Plus,
-  Search,
-  Filter,
-  Download,
-  Eye,
-  Trash2,
-  X,
-  Clock,
-  Archive,
-  Pencil,
-} from "lucide-react";
+import { useState, useMemo, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { Users, BadgeCheck, IndianRupee, Plus, Search, Filter, Download, Eye, Trash2, X, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchEmployees,
@@ -26,7 +13,7 @@ import {
 import API from "@/api/axios";
 
 export default function Employees() {
-  const navigate = useNavigate();
+
   const { token } = useAuth();
 
   const [employees, setEmployees] = useState([]);
@@ -86,19 +73,16 @@ export default function Employees() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadEmployees();
-  }, [loadEmployees]);
+  usePageLoad(loadEmployees, loadEmployees);
 
   // Aggregate KPI Stats
   const stats = useMemo(() => {
     let active = 0;
-    let onLeave = 0;
+
     let totalSal = 0;
 
     employees.forEach((emp) => {
       if (emp.status === "ACTIVE" || emp.status === "Active") active++;
-      if (emp.status === "ON_LEAVE" || emp.status === "On Leave") onLeave++;
       totalSal += Number(emp.salary || 0);
     });
 

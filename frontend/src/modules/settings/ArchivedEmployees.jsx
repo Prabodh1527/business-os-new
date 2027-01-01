@@ -1,24 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Archive,
-  Users,
-  Search,
-  Eye,
-  RotateCcw,
-  Trash2,
-  Calendar,
-  FileText,
-  Clock,
-  IndianRupee,
-  ShieldCheck,
-  Download,
-  AlertTriangle,
-  CheckCircle,
-  X,
-  Loader2,
-  Briefcase
-} from "lucide-react";
+import { Archive, Users, Search, Eye, RotateCcw, Trash2, Calendar, FileText, Clock, X, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchArchivedEmployees,
@@ -42,7 +25,7 @@ export default function ArchivedEmployees() {
   // Modal for Viewing Single Archive Details
   const [selectedArchive, setSelectedArchive] = useState(null);
   const [activeModalTab, setActiveModalTab] = useState("PAYROLL"); // PAYROLL, ATTENDANCE, LEAVES, TASKS
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [, setDetailLoading] = useState(false);
 
   const loadArchives = useCallback(async () => {
     if (!token) return;
@@ -57,9 +40,7 @@ export default function ArchivedEmployees() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadArchives();
-  }, [loadArchives]);
+  usePageLoad(loadArchives, loadArchives);
 
   // Open Full Archive Detail Modal
   const openArchiveDetails = async (id) => {
@@ -89,6 +70,7 @@ export default function ArchivedEmployees() {
     setSuccessMsg("");
     try {
       const res = await restoreArchivedEmployee(archive._id, token);
+      if (res.temporaryPassword) window.prompt("Login restored. Copy this temporary password now and share it privately.", res.temporaryPassword);
       setSuccessMsg(res.message || "Employee successfully restored.");
       if (selectedArchive?._id === archive._id) setSelectedArchive(null);
       await loadArchives();

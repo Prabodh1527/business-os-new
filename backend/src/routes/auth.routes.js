@@ -14,6 +14,13 @@ import { protect as authenticateToken, JWT_SECRET } from "../middleware/auth.mid
 import employeeRoutes from "./employee.routes.js";
 
 const otpDigest = (email, otp) => crypto.createHmac("sha256", JWT_SECRET).update(email + ":" + otp).digest("hex");
+// Bound authentication retries per account and route. Shared deployments should
+// also enforce request limits at the ingress across all replicas.
+const attempts = new Map();
+const limits = { "/login": 20, "/forgot-password": 4, "/reset-password": 8 };
+setInterval(() => {
+  for (const [key, bucket] of attempts) if (bucket.until <= Date.now()) attempts.delete(key);
+}, 60000).unref();
 router.use((req, res, next) => {
   const { password, newPassword, email } = req.body || {};
   const chosen = req.path === "/register" ? password : newPassword;
@@ -22,6 +29,18 @@ router.use((req, res, next) => {
   }
   if (email !== undefined && (typeof email !== "string" || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim()))) {
     return res.status(400).json({ success: false, message: "Enter a valid email address." });
+  }
+  const path = req.path.toLowerCase().replace(/\/$/, "");
+  if (limits[path] && email) {
+    const key = path + ":" + email.trim().toLowerCase();
+    let bucket = attempts.get(key);
+    if (!bucket || bucket.until <= Date.now()) {
+      bucket = { count: 0, until: Date.now() + 600000 };
+      attempts.set(key, bucket);
+    }
+    if (++bucket.count > limits[path]) {
+      return res.status(429).json({ success: false, message: "Too many attempts. Try again in ten minutes." });
+    }
   }
   next();
 });
@@ -350,6 +369,7 @@ router.post("/login", async (req, res) => {
     // GENERATE JWT
     // ------------------------------------------
 
+    attempts.delete("/login:" + normalizedEmail);
     const token = jwt.sign(
       {
         userId: user._id,
@@ -401,6 +421,7 @@ router.post("/login", async (req, res) => {
         _id: user._id,
         name: user.name,
         employeeId: user.employeeId,
+        disabled: tenant.staffAccess?.find(row => row.title === user.jobTitle)?.disabled || [],
         department: user.department,
         jobTitle: user.jobTitle,
         email: user.email,
@@ -465,13 +486,8 @@ router.post(
           email: normalizedEmail,
         });
 
-      if (!user) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "No account registered with this email address.",
-        });
-      }
+      if (!createTransporter()) return res.status(503).json({ success: false, message: "Password reset email is unavailable. Please contact your administrator." });
+      if (!user) return res.json({ success: true, message: "If the account exists, a reset code will be emailed." });
 
       const otp = crypto.randomInt(100000, 1000000).toString();
       user.resetOtp = otpDigest(normalizedEmail, otp);
@@ -535,7 +551,7 @@ router.post(
 
       return res.status(200).json({
         success: true,
-        message: "Password reset OTP has been sent to your email address.",
+        message: "If the account exists, a reset code will be emailed.",
       });
     } catch (error) {
       console.error(

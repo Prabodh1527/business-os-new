@@ -1,27 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import {
-  Send,
-  Bot,
-  User,
-  Sparkles,
-  Loader2,
-  ArrowRight,
-  Database,
-  Volume2,
-  VolumeX,
-  Mic,
-  MicOff,
-  SunMedium,
-  TrendingUp,
-  Package,
-  Calendar,
-  Users,
-  ExternalLink,
-  RotateCcw,
-  Play,
-  Square,
-} from "lucide-react";
+import { Send, Bot, User, Sparkles, Loader2, ArrowRight, Database, Volume2, Mic, MicOff, SunMedium, ExternalLink, RotateCcw, Square } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { sendAIChat, fetchAIHealth } from "@/api/ai.api";
 
@@ -190,7 +169,7 @@ export default function AIChat() {
       const aiReply =
         res.reply || res.message || "I analyzed your request against your latest metrics.";
       setMessages((prev) => [...prev, { type: "ai", text: aiReply }]);
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {

@@ -1,20 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Plus,
-  Search,
-  Trash2,
-  X,
-  Save,
-  Settings2,
-  Pencil,
-  Loader2,
-  Cake,
-  Send,
-  Image,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { Plus, Search, Trash2, X, Save, Settings2, Pencil, Loader2, Cake, Image, Sparkles, Upload } from "lucide-react";
 import API from "@/api/axios";
 
 const masterTypes = [
@@ -101,9 +88,7 @@ function Masters() {
     }
   };
 
-  useEffect(() => {
-    fetchMasters();
-  }, []);
+  usePageLoad(fetchMasters);
 
   const handleClearAllMasters = async () => {
     if (!window.confirm("Deactivate all master entries? Existing records will be kept. Add an entry again to restore it.")) {
@@ -525,7 +510,7 @@ function Masters() {
               />
             </div>
 
-            {(form.type === "Services" ? [["price", "Price (?)"], ["duration", "Duration (minutes)"]] :
+            {(form.type === "Services" ? [["price", "Price (₹)"], ["duration", "Duration (minutes)"]] :
                 form.type === "Tax" ? [["rate", "Tax rate (%)"]] : []).map(([name, label]) => (
                 <label key={name} className="text-sm text-slate-300">
                   {label}

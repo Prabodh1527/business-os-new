@@ -76,6 +76,7 @@ router.post("/", async (req, res) => {
       email: email || "",
       phone: phone || "",
       company: company || "",
+      segment: req.body.segment || "",
       address: address || {},
       notes: notes || "",
       status: status || "ACTIVE",

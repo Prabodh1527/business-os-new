@@ -17,7 +17,7 @@ export default function NotificationBell() {
         if (mounted && res.success) {
           setUnreadCount(res.unreadCount || 0);
         }
-      } catch (e) {
+      } catch {
         // silent fail
       }
     };

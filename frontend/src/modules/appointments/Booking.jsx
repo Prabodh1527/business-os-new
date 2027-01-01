@@ -1,3 +1,4 @@
+import { useAppointmentStatuses } from "@/hooks/useMasterOptions";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
@@ -16,6 +17,7 @@ import { fetchCustomers } from "@/api/crm.api";
 import { fetchEmployees } from "@/api/employees.api";
 
 export default function Booking() {
+  const statuses = useAppointmentStatuses();
   const navigate = useNavigate();
   const { token } = useAuth();
 
@@ -178,7 +180,7 @@ export default function Booking() {
               {employees.filter(row => row.status === "ACTIVE").map(row => <option key={row._id} value={row.name}>{row.role}</option>)}
             </datalist>
             <datalist id="service-list">
-              {services.map(row => <option key={row.name} value={row.name}>?{row.price} ? {row.duration} min</option>)}
+              {services.map(row => <option key={row.name} value={row.name}>₹{row.price} · {row.duration} min</option>)}
             </datalist>
             {/* Assigned Staff */}
           <div>
@@ -287,9 +289,9 @@ export default function Booking() {
             </label>
             <input
               type="number"
-              name="duration" step="1"
-              min="5"
-              step="5"
+              name="duration"
+              min="1"
+              step="1"
               value={formData.duration}
               onChange={handleChange}
               className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none focus:border-indigo-500"
@@ -305,10 +307,7 @@ export default function Booking() {
               onChange={handleChange}
               className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none focus:border-indigo-500"
             >
-              <option value="SCHEDULED">Scheduled</option>
-              <option value="CONFIRMED">Confirmed</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
+              {[...new Set([...statuses, formData.status])].filter(Boolean).map(status => <option key={status} value={status} className="bg-slate-900">{status.replaceAll("_", " ")}</option>)}
             </select>
           </div>
 

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Sparkles, TrendingUp, AlertTriangle, RefreshCw, ArrowUpRight, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { Sparkles, RefreshCw, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAIInsights } from "@/api/ai.api";
 
@@ -25,9 +26,7 @@ export default function Insights() {
     }
   };
 
-  useEffect(() => {
-    loadInsights();
-  }, [token]);
+  usePageLoad(loadInsights, token);
 
   return (
     <div className="space-y-6">

@@ -1,17 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
-import {
-  BadgeCheck,
-  Eye,
-  FileText,
-  Printer,
-  Download,
-  IndianRupee,
-  Clock,
-  CheckCircle,
-  X,
-  ShieldCheck,
-  AlertCircle
-} from "lucide-react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
+import { BadgeCheck, Eye, FileText, Printer, Download, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchPayroll, downloadPayslipPdf } from "@/api/payroll.api";
 
@@ -39,9 +28,7 @@ export default function MyPayslips() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadPayroll();
-  }, [loadPayroll]);
+  usePageLoad(loadPayroll, loadPayroll);
 
   const handleDownload = async (item) => {
     try {
@@ -63,11 +50,6 @@ export default function MyPayslips() {
   const totalPaid = payroll
     .filter((item) => item.status === "Paid")
     .reduce((sum, item) => sum + Number(item.netSalary || item.net || 0), 0);
-  const totalDeductions = payroll.reduce(
-    (sum, item) => sum + Number(item.totalDeductions || item.deduction || 0),
-    0
-  );
-
   return (
     <div className="space-y-6">
       {/* Header */}

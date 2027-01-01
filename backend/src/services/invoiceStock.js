@@ -30,9 +30,10 @@ function adjust(tenantId, id, delta) {
 }
 
 // Reserve only the net quantity of explicitly linked products. Undo earlier
-// reservations if a subsequent line or the optimistic invoice write fails.
-export async function saveWithStock(invoice, previous, remove = false) {
-  const { tenantId } = invoice;
+// reservations if a subsequent line or the optimistic document write fails.
+export async function saveWithStock(document, previous, remove = false) {
+  const incoming = document.constructor.modelName === "PurchaseOrder";
+  const { tenantId } = document;
   const changes = new Map();
   function collect(rows, sign) {
     for (const row of rows) {
@@ -41,13 +42,13 @@ export async function saveWithStock(invoice, previous, remove = false) {
       changes.set(key, (changes.get(key) || 0) + sign * row.quantity);
     }
   }
-  collect(previous, 1);
+  collect(previous, incoming ? -1 : 1);
   if (!remove) {
-    if (invoice.grandTotal < invoice.amountPaid || invoice.grandTotal < 0) {
+    if (!incoming && (document.grandTotal < document.amountPaid || document.grandTotal < 0)) {
       throw invalid("The total must cover payments already received.");
     }
-    await invoice.validate();
-    collect(invoice.items, -1);
+    await document.validate();
+    if (!incoming || document.status === "Received") collect(document.items, incoming ? 1 : -1);
   }
   const applied = [];
   try {
@@ -58,10 +59,10 @@ export async function saveWithStock(invoice, previous, remove = false) {
       applied.push({ product, delta });
     }
     if (remove) {
-      const result = await invoice.constructor.deleteOne({ tenantId, _id: invoice._id, __v: invoice.__v });
-      if (!result.deletedCount) throw invalid("Invoice changed. Refresh and try again.");
+      const result = await document.constructor.deleteOne({ tenantId, _id: document._id, __v: document.__v });
+      if (!result.deletedCount) throw invalid("Record changed. Refresh and try again.");
     } else {
-      await invoice.save();
+      await document.save();
     }
   } catch (error) {
     for (const { product, delta } of applied.reverse()) {

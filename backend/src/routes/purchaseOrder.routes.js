@@ -1,3 +1,5 @@
+import { saveWithStock } from "../services/invoiceStock.js";
+import { randomUUID } from "node:crypto";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -66,10 +68,9 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Supplier is required" });
     }
 
-    const count = await PurchaseOrder.countDocuments({ tenantId: req.tenantId });
-    const poNumber = `PO-${1001 + count}`;
+    const poNumber = "PO-" + randomUUID().slice(0, 12).toUpperCase();
 
-    const newPO = await PurchaseOrder.create({
+    const newPO = new PurchaseOrder({
       tenantId: req.tenantId,
       poNumber,
       supplier,
@@ -82,6 +83,7 @@ router.post("/", async (req, res) => {
       status: status || "Pending",
     });
 
+    await saveWithStock(newPO, []);
     notifyPurchaseOrderEvent({
       tenantId: req.tenantId,
       po: newPO,
@@ -103,16 +105,16 @@ router.post("/", async (req, res) => {
 // PATCH /:id & PUT /:id
 const handleUpdatePO = async (req, res) => {
   try {
-    const updated = await PurchaseOrder.findOneAndUpdate(
-      { _id: req.params.id, tenantId: req.tenantId },
-      { $set: req.body },
-      { new: true, runValidators: true }
-    );
-
+    const updated = await PurchaseOrder.findOne({ _id: req.params.id, tenantId: req.tenantId });
     if (!updated) {
       return res.status(404).json({ success: false, message: "Purchase Order not found" });
     }
 
+    const previous = updated.status === "Received" ? updated.items.toObject() : [];
+    for (const key of ["items", "supplier", "amount", "itemsDescription", "expectedDate", "status", "notes"]) {
+      if (req.body[key] !== undefined) updated[key] = req.body[key];
+    }
+    await saveWithStock(updated, previous);
     notifyPurchaseOrderEvent({
       tenantId: req.tenantId,
       po: updated,
@@ -136,7 +138,7 @@ router.put("/:id", handleUpdatePO);
 // DELETE /:id
 router.delete("/:id", async (req, res) => {
   try {
-    const deleted = await PurchaseOrder.findOneAndDelete({
+    const deleted = await PurchaseOrder.findOne({
       _id: req.params.id,
       tenantId: req.tenantId,
     });
@@ -145,6 +147,7 @@ router.delete("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Purchase Order not found" });
     }
 
+    await saveWithStock(deleted, deleted.status === "Received" ? deleted.items : [], true);
     return res.status(200).json({
       success: true,
       message: "Purchase Order deleted successfully",

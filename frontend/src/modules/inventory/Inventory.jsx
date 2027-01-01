@@ -1,5 +1,6 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 import API from "@/api/axios";
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
 const API_BASE =
@@ -118,7 +119,6 @@ export default function Inventory() {
       }
 
       const data = await res.json();
-      console.log('GET /api/inventory response:', data);
 
       if (data.success || res.ok) {
         // Automatically find array regardless of how deeply nested it is
@@ -163,9 +163,7 @@ export default function Inventory() {
     }
   }, [getActiveToken, getAuthHeaders, clearAuthAndRedirect]);
 
-  useEffect(() => {
-    fetchInventory();
-  }, [fetchInventory]);
+  usePageLoad(fetchInventory, fetchInventory);
 
   const openAddModal = () => {
     setEditingId(null);

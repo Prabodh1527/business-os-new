@@ -1,22 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
-import {
-  Receipt,
-  Plus,
-  Search,
-  Download,
-  IndianRupee,
-  CheckCircle2,
-  Clock,
-  Printer,
-  CreditCard,
-  FileText,
-  Trash2,
-  Send,
-  MessageSquare,
-  Pencil,
-} from "lucide-react";
+import { Receipt, Plus, Search, Download, IndianRupee, CheckCircle2, Clock, FileText, Trash2, Send, MessageSquare, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchInvoices,
@@ -58,9 +44,7 @@ export default function Invoices() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadInvoices();
-  }, [loadInvoices]);
+  usePageLoad(loadInvoices, loadInvoices);
 
   // Aggregated KPI Stats
   const stats = useMemo(() => {
@@ -239,7 +223,6 @@ export default function Invoices() {
       : `https://wa.me/?text=${encodeURIComponent(message)}`;
     window.open(url, "_blank");
   };
-
 
   const filteredInvoices = invoices.filter(
     (inv) =>

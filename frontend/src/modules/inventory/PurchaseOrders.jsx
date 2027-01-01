@@ -1,17 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  ShoppingCart,
-  Clock,
-  CheckCircle,
-  Package,
-  Search,
-  Download,
-  Plus,
-  Trash2,
-  X,
-  Loader2,
-  Pencil,
-} from "lucide-react";
+import { fetchInventory } from "@/api/inventory.api";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo, useCallback } from "react";
+import { ShoppingCart, Clock, CheckCircle, Search, Plus, Trash2, X, Loader2, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchPurchaseOrders,
@@ -24,6 +14,7 @@ import { fetchSuppliers } from "@/api/suppliers.api";
 export default function PurchaseOrders() {
   const { token } = useAuth();
   const [orders, setOrders] = useState([]);
+  const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -35,7 +26,7 @@ export default function PurchaseOrders() {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     supplier: "",
-    itemsDescription: "",
+    itemsDescription: "", items: [],
     amount: "",
     expectedDate: "",
     notes: "",
@@ -46,7 +37,7 @@ export default function PurchaseOrders() {
     setEditingOrder(null);
     setForm({
       supplier: "",
-      itemsDescription: "",
+      itemsDescription: "", items: [],
       amount: "",
       expectedDate: "",
       notes: "",
@@ -59,7 +50,7 @@ export default function PurchaseOrders() {
     setEditingOrder(o);
     setForm({
       supplier: o.supplier || "",
-      itemsDescription: o.itemsDescription || "",
+      itemsDescription: o.itemsDescription || "", items: o.items || [],
       amount: o.amount || "",
       expectedDate: o.expectedDate ? o.expectedDate.slice(0, 10) : "",
       notes: o.notes || "",
@@ -71,10 +62,12 @@ export default function PurchaseOrders() {
   const loadData = useCallback(async () => {
     try {
       if (!token) return;
-      const [poRes, supRes] = await Promise.all([
+      const [poRes, supRes, inventory] = await Promise.all([
         fetchPurchaseOrders(token),
         fetchSuppliers(token),
+        fetchInventory(token),
       ]);
+      setProducts(inventory.data || inventory.inventory || []);
       if (poRes.success) {
         setOrders(poRes.orders || poRes.data || []);
       }
@@ -88,9 +81,7 @@ export default function PurchaseOrders() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -108,7 +99,7 @@ export default function PurchaseOrders() {
       setEditingOrder(null);
       setForm({
         supplier: "",
-        itemsDescription: "",
+        itemsDescription: "", items: [],
         amount: "",
         expectedDate: "",
         notes: "",
@@ -343,7 +334,7 @@ export default function PurchaseOrders() {
       {/* Add / Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+          <div className="max-h-[92dvh] overflow-y-auto w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-4">
               <h2 className="text-lg font-bold text-white">
                 {editingOrder ? "Edit Purchase Order" : "Create Purchase Order"}
@@ -404,6 +395,25 @@ export default function PurchaseOrders() {
                 />
               </div>
 
+              <fieldset className="space-y-2">
+                <legend className="text-sm text-slate-300">Stock to add when received</legend>
+                {form.items.map((line, index) => (
+                  <div key={index} className="flex gap-2">
+                    <span className="flex-1 truncate">{line.name}</span>
+                    <input aria-label={"Quantity of " + line.name} type="number" min="1" required className="w-20 rounded bg-slate-800 p-1" value={line.quantity}
+                      onChange={e => setForm({ ...form, items: form.items.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row) })} />
+                    <button type="button" aria-label={"Remove " + line.name} onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })}><X size={16}/></button>
+                  </div>
+                ))}
+                <select aria-label="Add inventory product" className="w-full rounded-xl bg-slate-950 p-3 text-sm" value="" onChange={e => {
+                  const product = products.find(p => p._id === e.target.value);
+                  if (product) setForm({ ...form, items: [...form.items, { inventoryId: product._id, name: product.name, quantity: 1 }] });
+                }}>
+                  <option value="">Add inventory product (optional)</option>
+                  {products.filter(p => !form.items.some(row => row.inventoryId === p._id)).map(p => <option key={p._id} value={p._id}>{p.name} · {p.sku}</option>)}
+                </select>
+                <p className="text-xs text-slate-400">Only linked products affect stock. Reversing receipt or deleting the order reverses these quantities.</p>
+              </fieldset>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold uppercase text-slate-400">

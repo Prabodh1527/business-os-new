@@ -1,17 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  Save,
-  UserCircle2,
-  Lock,
-  ShieldCheck,
-  CheckCircle2,
-  Mail,
-  Phone,
-  Calendar,
-  Briefcase,
-  AlertCircle,
-  KeyRound,
-} from "lucide-react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
+import { Save, UserCircle2, Lock, CheckCircle2, Briefcase, AlertCircle, KeyRound } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchMyEmployeeProfile, updateMyEmployeeProfile } from "@/api/employees.api";
 import { updatePasswordApi } from "@/api/auth.api";
@@ -67,9 +56,7 @@ export default function EmployeeProfile() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+  usePageLoad(loadProfile, loadProfile);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();

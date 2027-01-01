@@ -5,7 +5,7 @@ import { ChevronLeft } from "lucide-react";
 
 export default function Sidebar({ business, onClose, onNavigate }) {
   const { user } = useAuth();
-  const navigation = getNavigationForRole(user?.role);
+  const navigation = getNavigationForRole(user?.role).filter(item => user?.role !== "EMPLOYEE" || !user.disabled?.includes(item.path.split("/").pop()));
 
   const businessName =
     business?.companyName || "Business OS";

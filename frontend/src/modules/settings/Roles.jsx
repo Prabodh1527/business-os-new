@@ -1,89 +1,45 @@
+import API from "@/api/axios";
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { ShieldCheck, Save, Check, RefreshCw } from "lucide-react";
+import { ShieldCheck, Save, Check } from "lucide-react";
 
-const STORAGE_KEY = "business_os_roles_permissions";
-
-const defaultRoles = [
-  {
-    name: "Owner",
-    description: "Complete business control & administrative oversight",
-    permissions: {
-      customers: true,
-      appointments: true,
-      billing: true,
-      inventory: true,
-      employees: true,
-      attendance: true,
-      reports: true,
-      ai: true,
-    },
-  },
-  {
-    name: "Manager",
-    description: "Manage daily team operations and schedules",
-    permissions: {
-      customers: true,
-      appointments: true,
-      billing: true,
-      inventory: true,
-      employees: true,
-      attendance: true,
-      reports: true,
-      ai: false,
-    },
-  },
-  {
-    name: "Employee",
-    description: "Staff portal self-service access",
-    permissions: {
-      customers: false,
-      appointments: true,
-      billing: false,
-      inventory: false,
-      employees: false,
-      attendance: true,
-      reports: false,
-      ai: false,
-    },
-  },
-];
+const modules = ["schedule", "tasks", "attendance", "leaves", "payslips", "ai"];
 
 export default function Roles() {
-  const [roles, setRoles] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : defaultRoles;
-    } catch {
-      return defaultRoles;
-    }
-  });
-
+  const [roles, setRoles] = useState([]);
   const [savedMessage, setSavedMessage] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    Promise.all([API.get("/tenant/me"), API.get("/masters?type=Employee Role"), API.get("/employees")])
+      .then(([tenant, masters, employees]) => {
+        const saved = tenant.data.data.staffAccess || [];
+        const titles = new Set([...masters.data.data.map(row => row.name),
+          ...employees.data.data.map(row => row.role), ...saved.map(row => row.title)]);
+        setRoles([...titles].filter(Boolean).map(name => {
+          const disabled = saved.find(row => row.title === name)?.disabled || [];
+          return { name, description: "Employee portal", permissions: Object.fromEntries(modules.map(key => [key, !disabled.includes(key)])) };
+        }));
+      }).catch(() => setError("Unable to load permissions. Refresh to try again."))
+      .finally(() => setBusy(false));
+  }, []);
 
-  const togglePermission = (roleIndex, permKey) => {
-    setRoles((prev) => {
-      const next = [...prev];
-      next[roleIndex] = {
-        ...next[roleIndex],
-        permissions: {
-          ...next[roleIndex].permissions,
-          [permKey]: !next[roleIndex].permissions[permKey],
-        },
-      };
-      return next;
-    });
+  const togglePermission = (index, key) => {
+    setSavedMessage(false);
+    setRoles(previous => previous.map((row, i) => i === index ?
+      { ...row, permissions: { ...row.permissions, [key]: !row.permissions[key] } } : row));
   };
 
-  const handleSave = () => {
+  async function handleSave() {
+    setBusy(true);
+    setError("");
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(roles));
+      await API.put("/tenant/staff-access", {
+        staffAccess: roles.map(row => ({ title: row.name, disabled: modules.filter(key => !row.permissions[key]) })),
+      });
       setSavedMessage(true);
-      setTimeout(() => setSavedMessage(false), 2500);
-    } catch (e) {
-      alert("Failed to save roles");
-    }
-  };
+    } catch { setError("Unable to save permissions. Try again."); }
+    finally { setBusy(false); }
+  }
 
   return (
     <div className="space-y-6">
@@ -91,17 +47,20 @@ export default function Roles() {
         <div>
           <h1 className="text-3xl font-bold text-white">Roles & Permissions</h1>
           <p className="mt-1 text-slate-400">
-            Define system authorization boundaries for owners, managers, and staff members.
+            Choose the self-service modules each employee role can use. Owner access stays unchanged. Employees should sign in again to refresh their menus.
           </p>
         </div>
         <button
-          onClick={handleSave}
+          disabled={busy || !roles.length} onClick={handleSave}
           className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition shadow-lg shadow-indigo-600/20"
         >
           <Save size={16} /> Save Changes
         </button>
       </div>
 
+      {busy && <p>Updating permissions...</p>}
+      {error && <p role="alert">{error}</p>}
+      {!busy && !error && !roles.length && <p>Add an Employee Role in Masters to configure portal access.</p>}
       {savedMessage && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-400 flex items-center gap-2">
           <Check size={16} /> Permissions updated successfully!
@@ -134,7 +93,7 @@ export default function Roles() {
                     {perm} Module
                   </span>
                   <input
-                    type="checkbox"
+                    disabled={busy} type="checkbox"
                     checked={granted}
                     onChange={() => togglePermission(rIdx, perm)}
                     className="h-4 w-4 rounded border-slate-700 bg-slate-800 text-indigo-600 focus:ring-indigo-500"

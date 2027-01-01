@@ -1,17 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  Users,
-  Plus,
-  Search,
-  Download,
-  Phone,
-  Mail,
-  MapPin,
-  Trash2,
-  X,
-  Loader2,
-  Pencil,
-} from "lucide-react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo, useCallback } from "react";
+import { Users, Plus, Search, Phone, Mail, MapPin, Trash2, X, Loader2, Pencil } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSuppliers, createSupplier, updateSupplier, deleteSupplier } from "@/api/suppliers.api";
 import API from "@/api/axios";
@@ -81,7 +70,7 @@ export default function Suppliers() {
       }
       if (mastersRes.data?.masters?.length > 0) {
         const names = mastersRes.data.masters.map((m) => m.name);
-        setCategoryMasters([...new Set([...names, ...categoryMasters])]);
+        setCategoryMasters(names);
       }
     } catch (err) {
       console.error("Failed to load suppliers:", err);
@@ -90,9 +79,7 @@ export default function Suppliers() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

@@ -162,7 +162,7 @@ router.post("/calculate", async (req, res) => {
       const existing = await Payroll.findOne({
         tenantId: req.tenantId,
         month,
-        $or: [{ employeeId: emp.employeeId }, { employeeEmail: emp.email }, { employee: emp.name }],
+        employeeId: emp.employeeId,
       });
 
       // Preserve previously approved or paid records! (Critical requirement #3)
@@ -174,7 +174,7 @@ router.post("/calculate", async (req, res) => {
       // Check attendance records for the month
       const attRecords = await Attendance.find({
         tenantId: req.tenantId,
-        $or: [{ employeeId: emp.employeeId }, { employeeName: emp.name }],
+        employeeId: emp.employeeId,
         date: { $gte: monthStart, $lte: monthEnd },
       });
 
@@ -182,7 +182,7 @@ router.post("/calculate", async (req, res) => {
       const leaves = await Leave.find({
         tenantId: req.tenantId,
         status: "Approved",
-        $or: [{ employeeId: emp.employeeId }, { employeeEmail: emp.email }, { employee: emp.name }],
+        employeeId: emp.employeeId,
         from: { $lte: monthEnd },
         to:   { $gte: monthStart },
       });
@@ -198,7 +198,9 @@ router.post("/calculate", async (req, res) => {
       let approvedPaidLeaveDays = 0;
       let approvedUnpaidLeaveDays = 0;
       leaves.forEach(l => {
-        const days = Number(l.days || 1);
+        const first = l.from > monthStart ? l.from : monthStart;
+        const last = l.to < monthEnd ? l.to : monthEnd;
+        const days = l.days === 0.5 ? 0.5 : (Date.parse(last) - Date.parse(first)) / 86400000 + 1;
         if (l.isPaid) approvedPaidLeaveDays += days;
         else approvedUnpaidLeaveDays += days;
       });
@@ -346,9 +348,10 @@ router.post("/:id/pay", async (req, res) => {
     const record = await Payroll.findOne({ _id: req.params.id, tenantId: req.tenantId });
     if (!record) return res.status(404).json({ success: false, message: "Payroll record not found" });
 
+    if (record.status !== "Approved") return res.status(400).json({ success: false, message: "Approve this payroll before recording payment." });
     record.status = "Paid";
     record.paidDate = paymentDate || new Date().toISOString().slice(0, 10);
-    record.paymentRef = paymentRef || `UTR-${Date.now()}`;
+    record.paymentRef = paymentRef;
     await record.save();
 
     return res.status(200).json({ success: true, message: "Payroll marked as Paid", data: record, payroll: record });
@@ -366,7 +369,7 @@ router.get("/:id/payslip", async (req, res) => {
       filter.status = { $in: ["Approved", "Paid"] };
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.email ? [{ employeeEmail: identity.email }] : []),
+        ...(identity.email ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }] : []),
 
       ];
     }
@@ -590,7 +593,7 @@ router.get("/", async (req, res) => {
       filter.status = { $in: ["Approved", "Paid"] };
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.email ? [{ employeeEmail: identity.email }] : []),
+        ...(identity.email ? [{ employeeEmail: identity.email, employeeId: { $in: ["", null] } }] : []),
 
       ];
     } else if (req.query.employeeId) {

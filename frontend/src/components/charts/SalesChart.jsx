@@ -7,7 +7,6 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { TrendingUp } from "lucide-react";
 
 export default function SalesChart({ data = [] }) {
   const chartData = data && data.length > 0 ? data : [

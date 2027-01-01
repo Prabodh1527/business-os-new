@@ -73,7 +73,7 @@ export default function ForgotPassword() {
       }
 
       setMessage("A new OTP code has been sent to your email!");
-    } catch (err) {
+    } catch {
       setError("Unable to connect to the server.");
     } finally {
       setResending(false);
@@ -91,8 +91,8 @@ export default function ForgotPassword() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters long.");
       return;
     }
 

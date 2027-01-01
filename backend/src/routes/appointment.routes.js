@@ -11,6 +11,18 @@ import { getEmployeeIdentity, isEmployeeUser } from "../utils/employeeIdentity.j
 import { notifyAppointmentEvent } from "../services/telegramNotifier.service.js";
 
 const router = express.Router();
+async function checkStatus(req, res, next) {
+  if (!req.body?.status || req.method === "GET" || isEmployeeUser(req)) return next();
+  const value = String(req.body.status).trim().toUpperCase().replace(/\s+/g, "_");
+  req.body.status = value;
+  if (["SCHEDULED", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(value)) return next();
+  try {
+    const options = await Master.find({ tenantId: req.tenantId, type: "Appointment Status", isActive: true }).lean();
+    if (options.some(row => row.name.toUpperCase().replace(/\s+/g, "_") === value)) return next();
+    if (req.params.id && await Appointment.exists({ _id: req.params.id, tenantId: req.tenantId, status: value })) return next();
+    return res.status(400).json({ success: false, message: "Choose an active appointment status." });
+  } catch (error) { next(error); }
+}
 
 // Guard all appointment routes
 router.use(protect, attachTenantDB);
@@ -163,7 +175,7 @@ router.get("/:id", async (req, res) => {
 // 3. CREATE APPOINTMENT
 // POST /api/appointments
 // ==========================================
-router.post("/", async (req, res) => {
+router.post("/", checkStatus, async (req, res) => {
   try {
     if (isEmployeeUser(req)) {
       return res.status(403).json({ success: false, message: "Employees cannot create appointments." });
@@ -184,7 +196,7 @@ router.post("/", async (req, res) => {
     const customerObj =
       typeof customer === "string" ? { name: customer } : customer;
 
-    if (!customerObj?.name || !service || !date || !time) {
+    if (!customerObj?.name?.trim() || !service?.trim() || !date || !time || !(Number(duration ?? 30) > 0) || !(Number(amount ?? 0) >= 0)) {
       return res.status(400).json({
         success: false,
         message: "Customer name, service, date, and time are required.",
@@ -307,8 +319,8 @@ const handleUpdateAppointment = async (req, res) => {
   }
 };
 
-router.patch("/:id", handleUpdateAppointment);
-router.put("/:id", handleUpdateAppointment);
+router.patch("/:id", checkStatus, handleUpdateAppointment);
+router.put("/:id", checkStatus, handleUpdateAppointment);
 
 // ==========================================
 // 5. CANCEL / DELETE APPOINTMENT

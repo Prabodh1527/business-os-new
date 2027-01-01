@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { TrendingUp, ArrowUpRight, ShieldCheck, HelpCircle, Layers } from "lucide-react";
+import { TrendingUp, HelpCircle, Layers } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAIPredictions } from "@/api/ai.api";
 

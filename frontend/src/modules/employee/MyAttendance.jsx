@@ -1,3 +1,4 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, CheckCircle2, Clock3, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -56,8 +57,8 @@ export default function MyAttendance() {
     }
   }, [token]);
 
+  usePageLoad(loadAttendance, loadAttendance);
   useEffect(() => {
-    loadAttendance();
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, [loadAttendance]);

@@ -1,26 +1,7 @@
+import { useAppointmentStatuses } from "@/hooks/useMasterOptions";
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { Link } from "react-router-dom";
-import {
-  CalendarDays,
-  Clock3,
-  CheckCircle2,
-  DollarSign,
-  Plus,
-  Search,
-  Calendar,
-  Download,
-  Trash2,
-  MessageSquare,
-  Globe,
-  Copy,
-  Check,
-  ExternalLink,
-  Sparkles,
-  IndianRupee,
-  Loader2,
-  Pencil,
-  X,
-} from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { CalendarDays, Clock3, CheckCircle2, DollarSign, Plus, Search, Calendar, Download, Trash2, MessageSquare, Globe, Check, ExternalLink, Sparkles, Loader2, Pencil, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchAppointments,
@@ -31,7 +12,10 @@ import {
 } from "@/api/appointments.api";
 
 export default function Appointments() {
+  const statuses = useAppointmentStatuses();
   const { token, user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const editId = params.get("edit");
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -121,7 +105,13 @@ export default function Appointments() {
       if (token) {
         const res = await fetchAppointments(token);
         if (res.success) {
-          setAppointments(res.appointments || res.data || []);
+          const rows = res.appointments || res.data || [];
+          setAppointments(rows);
+          const target = rows.find(row => row._id === editId);
+          if (target) {
+            openEditAppointmentModal(target);
+            setParams({}, { replace: true });
+          }
         }
       }
     } catch (err) {
@@ -129,7 +119,7 @@ export default function Appointments() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, editId, setParams]);
 
   useEffect(() => {
     loadAppointments();
@@ -343,7 +333,7 @@ export default function Appointments() {
   };
 
   // Search & Filter
-  const filteredAppointments = useMemo(() => {
+  const filteredAppointments = (() => {
     const todayStr = new Date().toISOString().slice(0, 10);
 
     return appointments.filter((item) => {
@@ -361,7 +351,7 @@ export default function Appointments() {
 
       return true;
     });
-  }, [appointments, search, statusFilter]);
+  })();
 
   return (
     <div className="space-y-6">
@@ -542,7 +532,7 @@ export default function Appointments() {
                         {item.customer?.name || "Customer"}
                       </p>
                       <p className="text-xs font-mono text-indigo-400">
-                        {item.appointmentId}
+                        <Link className="underline" to={"/appointments/details?id=" + item._id}>{item.appointmentId}</Link>
                       </p>
                     </div>
                   </td>
@@ -589,10 +579,7 @@ export default function Appointments() {
                           : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20"
                       }`}
                     >
-                      <option value="SCHEDULED" className="bg-slate-900 text-indigo-400">Scheduled</option>
-                      <option value="CONFIRMED" className="bg-slate-900 text-blue-400">Confirmed</option>
-                      <option value="COMPLETED" className="bg-slate-900 text-emerald-400">Completed</option>
-                      <option value="CANCELLED" className="bg-slate-900 text-rose-400">Cancelled</option>
+                      {[...new Set([...statuses, item.status])].filter(Boolean).map(status => <option key={status} value={status} className="bg-slate-900">{status.replaceAll("_", " ")}</option>)}
                     </select>
                   </td>
 
@@ -921,10 +908,7 @@ export default function Appointments() {
                     onChange={(e) => setEditForm((p) => ({ ...p, status: e.target.value }))}
                     className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                   >
-                    <option value="SCHEDULED">Scheduled</option>
-                    <option value="CONFIRMED">Confirmed</option>
-                    <option value="COMPLETED">Completed</option>
-                    <option value="CANCELLED">Cancelled</option>
+                    {[...new Set([...statuses, editForm.status])].filter(Boolean).map(status => <option key={status} value={status} className="bg-slate-900">{status.replaceAll("_", " ")}</option>)}
                   </select>
                 </div>
 

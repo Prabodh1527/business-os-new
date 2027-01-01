@@ -1,34 +1,8 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import {
-  Send,
-  Bot,
-  User,
-  Sparkles,
-  Loader2,
-  Mic,
-  MicOff,
-  Volume2,
-  VolumeX,
-  RotateCcw,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  ClipboardList,
-  CalendarRange,
-  Zap,
-  SunMedium,
-  TrendingUp,
-  FileText,
-  BadgeCheck,
-  Building,
-} from "lucide-react";
+import { Send, Bot, User, Sparkles, Loader2, Mic, MicOff, Volume2, VolumeX, RotateCcw, Calendar, CheckCircle2, Clock, ClipboardList, CalendarRange, Zap, SunMedium, TrendingUp, FileText } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { sendAIChat, fetchAIHealth } from "@/api/ai.api";
-import { fetchAppointments } from "@/api/appointments.api";
-import { fetchTasks } from "@/api/tasks.api";
-import { fetchAttendance } from "@/api/attendance.api";
-import { fetchLeaves } from "@/api/leaves.api";
+import { sendAIChat } from "@/api/ai.api";
 
 export default function EmployeeAIChat() {
   const { user, token } = useAuth();
@@ -129,7 +103,7 @@ export default function EmployeeAIChat() {
 
       recognitionRef.current = recognition;
       recognition.start();
-    } catch (err) {
+    } catch {
       setIsListening(false);
     }
   };

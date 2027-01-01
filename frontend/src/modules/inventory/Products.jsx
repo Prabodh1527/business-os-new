@@ -1,16 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
-import {
-  Package,
-  Plus,
-  Search,
-  Download,
-  Trash2,
-  AlertTriangle,
-  Pencil,
-  X,
-  Loader2,
-} from "lucide-react";
+import { Package, Plus, Search, Trash2, AlertTriangle, Pencil, X, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInventory, updateProduct, deleteProduct } from "@/api/inventory.api";
 import API from "@/api/axios";
@@ -44,9 +35,7 @@ export default function Products() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const handleDelete = async (id, name) => {
     if (window.confirm(`Delete product "${name}" from inventory?`)) {

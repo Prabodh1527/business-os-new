@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useMemo, useCallback } from "react";
 import {
   Wallet,
   TrendingDown,
@@ -114,9 +115,7 @@ export default function Expenses() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

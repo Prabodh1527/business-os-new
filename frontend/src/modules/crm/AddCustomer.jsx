@@ -1,3 +1,4 @@
+import { useMasterOptions } from "@/hooks/useMasterOptions";
 // frontend/src/modules/crm/AddCustomer.jsx
 import { useState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
@@ -6,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { createCustomer } from "@/api/customer.api";
 
 export default function AddCustomer() {
+  const options = useMasterOptions("Customer Segment");
   const navigate = useNavigate();
   const { token } = useAuth();
   const [loading, setLoading] = useState(false);
@@ -16,6 +18,7 @@ export default function AddCustomer() {
     phone: "",
     email: "",
     company: "",
+    segment: "",
     address: {
       street: "",
       city: "",
@@ -164,6 +167,12 @@ export default function AddCustomer() {
             />
           </div>
 
+          <label className="block text-sm text-slate-300">
+            Customer Segment
+            <input className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white"
+              name="segment" value={form.segment} onChange={handleChange} list="segment-options" placeholder="Choose or enter a value" />
+            <datalist id="segment-options">{options.map(name => <option key={name} value={name} />)}</datalist>
+          </label>
           <div className="md:col-span-2">
             <label className="mb-2 block text-sm text-slate-300">Internal Notes / Preferences</label>
             <textarea

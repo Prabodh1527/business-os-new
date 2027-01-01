@@ -1,19 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
-import {
-  ListTodo,
-  Plus,
-  Search,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Trash2,
-  X,
-  User,
-  Calendar,
-  Filter,
-  Pencil,
-  Loader2,
-} from "lucide-react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useCallback, useMemo } from "react";
+import { ListTodo, Plus, Search, CheckCircle2, Clock, AlertCircle, Trash2, X, User, Calendar, Pencil, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchTasks, createTask, updateTask, deleteTask } from "@/api/tasks.api";
 import { fetchEmployees } from "@/api/employees.api";
@@ -48,7 +35,7 @@ export default function Tasks() {
       description: "",
       assignedTo: "",
       assignedToEmail: "",
-      priority: "Medium",
+      priority: prioritiesMaster[0] || "Medium",
       dueDate: new Date().toISOString().slice(0, 10),
     });
     setShowModal(true);
@@ -97,9 +84,7 @@ export default function Tasks() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   const handleEmployeeSelect = (e) => {
     const empName = e.target.value;
@@ -145,7 +130,7 @@ export default function Tasks() {
       setTasks((prev) =>
         prev.map((t) => (t._id === taskId ? { ...t, status: nextStatus } : t))
       );
-    } catch (err) {
+    } catch {
       alert("Failed to update status");
     }
   };
@@ -155,7 +140,7 @@ export default function Tasks() {
     try {
       await deleteTask(taskId, token);
       setTasks((prev) => prev.filter((t) => t._id !== taskId));
-    } catch (err) {
+    } catch {
       alert("Failed to delete task");
     }
   };

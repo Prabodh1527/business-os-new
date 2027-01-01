@@ -1,23 +1,7 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  Users,
-  CheckCircle,
-  Clock,
-  XCircle,
-  Search,
-  Download,
-  CalendarDays,
-  Plus,
-  Loader2,
-  X,
-  Edit3,
-  History,
-  AlertTriangle,
-  ChevronRight,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { useState, useCallback } from "react";
+import { Users, CheckCircle, Clock, XCircle, Search, Download, CalendarDays, Plus, Loader2, X, Edit3, History, AlertTriangle, ShieldCheck, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchAttendance,
@@ -33,7 +17,7 @@ import { fetchEmployees } from "@/api/employees.api";
 import AttendanceChart from "@/components/charts/AttendanceChart";
 
 export default function Attendance() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [records, setRecords] = useState([]);
   const [corrections, setCorrections] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -102,9 +86,7 @@ export default function Attendance() {
     }
   }, [token, selectedDate]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   // Record Attendance
   const handleRecord = async (e) => {
@@ -223,7 +205,7 @@ export default function Attendance() {
     URL.revokeObjectURL(url);
   };
 
-  const filteredRecords = useMemo(() => {
+  const filteredRecords = (() => {
     return records.filter((r) => {
       const q = search.toLowerCase();
       const matchSearch =
@@ -233,7 +215,7 @@ export default function Attendance() {
       const matchStatus = statusFilter === "ALL" || r.status === statusFilter;
       return matchSearch && matchStatus;
     });
-  }, [records, search, statusFilter]);
+  })();
 
   const presentCount = records.filter((r) => r.status === "Present").length;
   const lateCount = records.filter((r) => r.status === "Late").length;

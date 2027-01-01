@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 
 const tenantSchema = new mongoose.Schema(
   {
+    staffAccess: [{
+      title: { type: String, required: true, trim: true },
+      disabled: [{ type: String, enum: ["schedule", "tasks", "attendance", "leaves", "payslips", "ai"] }],
+    }],
     companyName: {
       type: String,
       required: true,
@@ -187,7 +191,7 @@ const tenantSchema = new mongoose.Schema(
       },
       webhookVerifyToken: {
         type: String,
-        default: "business_os_wa_verify_token",
+        default: "",
       },
       notificationPreferences: {
         type: mongoose.Schema.Types.Mixed,

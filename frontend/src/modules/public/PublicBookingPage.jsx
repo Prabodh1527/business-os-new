@@ -1,22 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import {
-  Calendar,
-  Clock,
-  User,
-  Phone,
-  Mail,
-  CheckCircle2,
-  CalendarDays,
-  Sparkles,
-  MapPin,
-  ChevronRight,
-  Loader2,
-  MessageSquare,
-  ExternalLink,
-  ShieldCheck,
-  Building2,
-} from "lucide-react";
+import { Calendar, Clock, User, Phone, Mail, CheckCircle2, Sparkles, ChevronRight, Loader2, MessageSquare, Building2 } from "lucide-react";
 import axios from "axios";
 
 // Public unauthenticated axios instance

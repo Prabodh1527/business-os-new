@@ -1,29 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState, useCallback } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
-import {
-  User,
-  Phone,
-  Mail,
-  Briefcase,
-  IndianRupee,
-  Edit,
-  Trash2,
-  Save,
-  X,
-  Calendar,
-  Cake,
-  Award,
-  MapPin,
-  HeartHandshake,
-  CreditCard,
-  Building,
-  CheckCircle2,
-  AlertCircle,
-  Send,
-  Loader2,
-  ArrowLeft,
-  Sparkles,
-} from "lucide-react";
+import { Phone, Mail, Briefcase, Edit, Trash2, Save, X, Cake, Award, MapPin, HeartHandshake, CreditCard, CheckCircle2, Send, Loader2, ArrowLeft, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchEmployeeById,
@@ -182,9 +160,7 @@ export default function OwnerEmployeeProfile() {
     }
   }, [token, employeeId]);
 
-  useEffect(() => {
-    loadEmployee();
-  }, [loadEmployee]);
+  usePageLoad(loadEmployee, loadEmployee);
 
   const handleChange = (e) => {
     const { name, value } = e.target;

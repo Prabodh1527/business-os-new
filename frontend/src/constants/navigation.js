@@ -77,6 +77,9 @@ const ownerNavigation = [
     icon: Bot,
   },
   {
+    label: "Files", path: "/files", icon: FileText,
+  },
+  {
     label: "Settings",
     path: "/settings",
     icon: Settings,

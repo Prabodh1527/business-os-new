@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Sparkles, Brain, Save, CheckCircle2, Key, Cpu, HelpCircle, Loader2 } from "lucide-react";
+import { Brain, Save, CheckCircle2, Key, Cpu, HelpCircle, Loader2 } from "lucide-react";
 import API from "@/api/axios";
 
 export default function AISettings() {
@@ -169,7 +169,7 @@ export default function AISettings() {
                   name="apiKey"
                   value={config.apiKey}
                   onChange={handleChange}
-                  placeholder="AIzaSy... (leave blank if set in backend .env)"
+                  placeholder={config.hasApiKey ? "Saved. Leave blank to keep the existing key." : "Leave blank to use the server key"}
                   className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white placeholder-slate-500 font-mono"
                 />
               </div>

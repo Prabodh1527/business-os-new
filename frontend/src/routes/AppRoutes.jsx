@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import DashboardLayout from "@/layouts/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
@@ -9,96 +10,96 @@ import ForgotPassword from "@/modules/auth/ForgotPassword";
 import ResetPassword from "@/modules/auth/ResetPassword";
 
 // Onboarding
-import Welcome from "@/modules/onboarding/Welcome";
-import BusinessInfo from "@/modules/onboarding/BusinessInfo";
-import IndustrySelection from "@/modules/onboarding/IndustrySelection";
-import Complete from "@/modules/onboarding/Complete";
+const Welcome = lazy(() => import("@/modules/onboarding/Welcome"));
+const BusinessInfo = lazy(() => import("@/modules/onboarding/BusinessInfo"));
+const IndustrySelection = lazy(() => import("@/modules/onboarding/IndustrySelection"));
+const Complete = lazy(() => import("@/modules/onboarding/Complete"));
 
 // Dashboard
-import Dashboard from "@/modules/dashboard/Dashboard";
+const Dashboard = lazy(() => import("@/modules/dashboard/Dashboard"));
 
 // CRM
-import Customers from "@/modules/crm/Customers";
-import AddCustomer from "@/modules/crm/AddCustomer";
-import CustomerProfile from "@/modules/crm/CustomerProfile";
-import EditCustomer from "@/modules/crm/EditCustomer";
+const Customers = lazy(() => import("@/modules/crm/Customers"));
+const AddCustomer = lazy(() => import("@/modules/crm/AddCustomer"));
+const CustomerProfile = lazy(() => import("@/modules/crm/CustomerProfile"));
+const EditCustomer = lazy(() => import("@/modules/crm/EditCustomer"));
 
 // Appointments
-import Appointments from "@/modules/appointments/Appointments";
-import Booking from "@/modules/appointments/Booking";
-import AppointmentDetails from "@/modules/appointments/AppointmentDetails";
-import Calendar from "@/modules/appointments/Calendar";
+const Appointments = lazy(() => import("@/modules/appointments/Appointments"));
+const Booking = lazy(() => import("@/modules/appointments/Booking"));
+const AppointmentDetails = lazy(() => import("@/modules/appointments/AppointmentDetails"));
+const Calendar = lazy(() => import("@/modules/appointments/Calendar"));
 
 // Billing
-import Invoices from "@/modules/billing/Invoices";
-import InvoiceDetails from "@/modules/billing/InvoiceDetails";
-import Payments from "@/modules/billing/Payments";
-import Expenses from "@/modules/billing/Expenses";
-import CreateInvoice from "@/modules/billing/CreateInvoice";
+const Invoices = lazy(() => import("@/modules/billing/Invoices"));
+const InvoiceDetails = lazy(() => import("@/modules/billing/InvoiceDetails"));
+const Payments = lazy(() => import("@/modules/billing/Payments"));
+const Expenses = lazy(() => import("@/modules/billing/Expenses"));
+const CreateInvoice = lazy(() => import("@/modules/billing/CreateInvoice"));
 
 // Inventory
-import Inventory from "@/modules/inventory/Inventory";
-import Products from "@/modules/inventory/Products";
-import PurchaseOrders from "@/modules/inventory/PurchaseOrders";
-import Suppliers from "@/modules/inventory/Suppliers";
-import CreateProduct from "@/modules/inventory/CreateProduct";
+const Inventory = lazy(() => import("@/modules/inventory/Inventory"));
+const Products = lazy(() => import("@/modules/inventory/Products"));
+const PurchaseOrders = lazy(() => import("@/modules/inventory/PurchaseOrders"));
+const Suppliers = lazy(() => import("@/modules/inventory/Suppliers"));
+const CreateProduct = lazy(() => import("@/modules/inventory/CreateProduct"));
 
 // Employees
-import Employees from "@/modules/employees/Employees";
-import OwnerEmployeeProfile from "@/modules/employees/EmployeeProfile";
-import Attendance from "@/modules/employees/Attendance";
-import Leaves from "@/modules/employees/Leaves";
-import Payroll from "@/modules/employees/Payroll";
-import Tasks from "@/modules/employees/Tasks";
+const Employees = lazy(() => import("@/modules/employees/Employees"));
+const OwnerEmployeeProfile = lazy(() => import("@/modules/employees/EmployeeProfile"));
+const Attendance = lazy(() => import("@/modules/employees/Attendance"));
+const Leaves = lazy(() => import("@/modules/employees/Leaves"));
+const Payroll = lazy(() => import("@/modules/employees/Payroll"));
+const Tasks = lazy(() => import("@/modules/employees/Tasks"));
 
 // Employee Portal
-import EmployeeDashboard from "@/modules/employee/EmployeeDashboard";
-import MySchedule from "@/modules/employee/MySchedule";
-import MyAttendance from "@/modules/employee/MyAttendance";
-import MyLeaves from "@/modules/employee/MyLeaves";
-import MyPayslips from "@/modules/employee/MyPayslips";
-import MyTasks from "@/modules/employee/MyTasks";
-import EmployeePortalProfile from "@/modules/employee/EmployeeProfile";
-import EmployeeSettings from "@/modules/employee/settings/EmployeeSettings";
-import EmployeeAIChat from "@/modules/employee/ai/EmployeeAIChat";
-import EmployeeNotifications from "@/modules/employee/components/EmployeeNotifications";
+const EmployeeDashboard = lazy(() => import("@/modules/employee/EmployeeDashboard"));
+const MySchedule = lazy(() => import("@/modules/employee/MySchedule"));
+const MyAttendance = lazy(() => import("@/modules/employee/MyAttendance"));
+const MyLeaves = lazy(() => import("@/modules/employee/MyLeaves"));
+const MyPayslips = lazy(() => import("@/modules/employee/MyPayslips"));
+const MyTasks = lazy(() => import("@/modules/employee/MyTasks"));
+
+const EmployeeSettings = lazy(() => import("@/modules/employee/settings/EmployeeSettings"));
+const EmployeeAIChat = lazy(() => import("@/modules/employee/ai/EmployeeAIChat"));
+const EmployeeNotifications = lazy(() => import("@/modules/employee/components/EmployeeNotifications"));
 
 // Reports
-import Reports from "@/modules/reports/Reports";
-import RevenueReport from "@/modules/reports/RevenueReport";
-import SalesReport from "@/modules/reports/SalesReport";
-import EmployeeReport from "@/modules/reports/EmployeeReport";
-import InventoryReport from "@/modules/reports/InventoryReport";
+const Reports = lazy(() => import("@/modules/reports/Reports"));
+const RevenueReport = lazy(() => import("@/modules/reports/RevenueReport"));
+const SalesReport = lazy(() => import("@/modules/reports/SalesReport"));
+const EmployeeReport = lazy(() => import("@/modules/reports/EmployeeReport"));
+const InventoryReport = lazy(() => import("@/modules/reports/InventoryReport"));
 
 // AI
-import AIHome from "@/modules/ai/AIHome";
-import AIChat from "@/modules/ai/AIChat";
-import BusinessHealth from "@/modules/ai/BusinessHealth";
-import Insights from "@/modules/ai/Insights";
-import Predictions from "@/modules/ai/Predictions";
-import Recommendations from "@/modules/ai/Recommendations";
+const AIHome = lazy(() => import("@/modules/ai/AIHome"));
+const AIChat = lazy(() => import("@/modules/ai/AIChat"));
+const BusinessHealth = lazy(() => import("@/modules/ai/BusinessHealth"));
+const Insights = lazy(() => import("@/modules/ai/Insights"));
+const Predictions = lazy(() => import("@/modules/ai/Predictions"));
+const Recommendations = lazy(() => import("@/modules/ai/Recommendations"));
 
 // Settings
-import General from "@/modules/settings/General";
-import Business from "@/modules/settings/Business";
-import Users from "@/modules/settings/Users";
-import Roles from "@/modules/settings/Roles";
-import Security from "@/modules/settings/Security";
-import AISettings from "@/modules/settings/AISettings";
-import Integrations from "@/modules/settings/Integrations";
-import Subscription from "@/modules/settings/Subscription";
-import Appearance from "@/modules/settings/Appearance";
-import Masters from "@/modules/settings/Masters";
-import ArchivedEmployees from "@/modules/settings/ArchivedEmployees";
+const General = lazy(() => import("@/modules/settings/General"));
+const Business = lazy(() => import("@/modules/settings/Business"));
+const Users = lazy(() => import("@/modules/settings/Users"));
+const Roles = lazy(() => import("@/modules/settings/Roles"));
+const Security = lazy(() => import("@/modules/settings/Security"));
+const AISettings = lazy(() => import("@/modules/settings/AISettings"));
+const Integrations = lazy(() => import("@/modules/settings/Integrations"));
+const Subscription = lazy(() => import("@/modules/settings/Subscription"));
+const Appearance = lazy(() => import("@/modules/settings/Appearance"));
+const Masters = lazy(() => import("@/modules/settings/Masters"));
+const ArchivedEmployees = lazy(() => import("@/modules/settings/ArchivedEmployees"));
 
 // Notifications
-import Notifications from "@/modules/notifications/Notifications";
+const Notifications = lazy(() => import("@/modules/notifications/Notifications"));
 
 // Files
-import Files from "@/modules/files/Files";
+const Files = lazy(() => import("@/modules/files/Files"));
 
 // Public Booking Portal
-import PublicBookingPage from "@/modules/public/PublicBookingPage";
+const PublicBookingPage = lazy(() => import("@/modules/public/PublicBookingPage"));
 
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -186,6 +187,7 @@ function OnboardingRoute({ children }) {
 
 export default function AppRoutes() {
   return (
+    <Suspense fallback={<div className="grid min-h-screen place-items-center bg-slate-950 text-slate-200" role="status">Loading workspace...</div>}>
     <Routes>
 
       {/* ========================================
@@ -528,5 +530,6 @@ export default function AppRoutes() {
       <Route path="*" element={<RootRedirect />} />
 
     </Routes>
+    </Suspense>
   );
 }

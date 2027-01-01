@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Plus, Shield, Mail, Trash2, Edit2, CheckCircle2 } from 'lucide-react';
+import { Plus, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchEmployees } from '@/api/employees.api';
 
 export default function UsersSettings() {
-  const { token, user: currentUser } = useAuth();
+  const { token } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -23,9 +24,7 @@ export default function UsersSettings() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+  usePageLoad(loadUsers, loadUsers);
 
   return (
     <div className="space-y-6">

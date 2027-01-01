@@ -1,10 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import {
-  Bell,
-  Search,
-  Settings,
-  Sparkles,
-} from "lucide-react";
+import { Search, Settings, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import EmployeeTopbarActions from "@/modules/employee/components/EmployeeTopbarActions";
@@ -49,7 +44,6 @@ export default function Topbar({ business, menu }) {
     );
   }, [query, user?.role]);
 
-  const businessName =
     business?.companyName || "Business OS";
 
   return (

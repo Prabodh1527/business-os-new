@@ -21,7 +21,8 @@ const inventorySchema = new mongoose.Schema(
       required: [true, "SKU is required"],
       trim: true,
     },
-    category: {
+    unit: { type: String, trim: true, default: "" },
+  category: {
       type: String,
       default: "General",
     },

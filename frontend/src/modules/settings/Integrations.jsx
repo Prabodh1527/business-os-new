@@ -1,3 +1,5 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
+import API from "@/api/axios";
 import { useState, useEffect, useCallback } from "react";
 import {
   Send,
@@ -34,7 +36,6 @@ import {
 } from "@/api/telegram.api";
 import WhatsAppIntegrationSection from "./WhatsAppIntegrationSection";
 
-const STORAGE_KEY = "business_os_integrations_state";
 
 const defaultIntegrations = [
   {
@@ -42,14 +43,14 @@ const defaultIntegrations = [
     name: "Online Payment Gateway (Razorpay / Stripe)",
     description: "Accept instant UPI, Card, and Netbanking payments.",
     type: "payment",
-    connected: true,
+    connected: false,
   },
   {
     id: 3,
     name: "Transactional Email Service (SMTP)",
     description: "Discharge automated payslips and customer tax invoices.",
     type: "email",
-    connected: true,
+    connected: false,
   },
   {
     id: 4,
@@ -63,19 +64,17 @@ const defaultIntegrations = [
     name: "Web Booking Portal",
     description: "Online appointment booking widget for your direct customers.",
     type: "website",
-    connected: true,
+    connected: false,
   },
 ];
 
 export default function Integrations() {
-  const [integrations, setIntegrations] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : defaultIntegrations;
-    } catch {
-      return defaultIntegrations;
-    }
-  });
+  const [connected, setConnected] = useState({});
+  const integrations = defaultIntegrations.map(item => ({ ...item, connected: Boolean(connected[item.type]) }));
+  useEffect(() => {
+    API.get("/tenant/me").then(({ data }) => setConnected(previous => ({ ...previous, email: data.smtpConfigured }))).catch(() => {});
+    API.get("/appointments/services").then(({ data }) => setConnected(previous => ({ ...previous, website: data.data.length > 0 }))).catch(() => {});
+  }, []);
 
   // Telegram Integration State
   const [telegramStatus, setTelegramStatus] = useState({
@@ -135,7 +134,7 @@ export default function Integrations() {
         setTelegramStatus(statusRes.value.data);
       }
       if (prefsRes.status === "fulfilled" && prefsRes.value?.success) {
-        setPreferences(prefsRes.value.data?.notificationPreferences || preferences);
+        setPreferences(previous => prefsRes.value.data?.notificationPreferences || previous);
         setAdminChatIdInput(prefsRes.value.data?.adminChatId || "");
       }
       if (accountRes.status === "fulfilled" && accountRes.value?.success) {
@@ -151,9 +150,7 @@ export default function Integrations() {
     }
   }, []);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   // Test Connection Handler
   const handleTestConnection = async () => {
@@ -285,18 +282,6 @@ export default function Integrations() {
     navigator.clipboard.writeText(text);
     setCopiedToken(true);
     setTimeout(() => setCopiedToken(false), 2500);
-  };
-
-  const toggleConnection = (id) => {
-    setIntegrations((prev) => {
-      const updated = prev.map((item) =>
-        item.id === id ? { ...item, connected: !item.connected } : item
-      );
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      } catch { console.warn("Unable to save integration preferences."); }
-      return updated;
-    });
   };
 
   return (
@@ -871,16 +856,8 @@ export default function Integrations() {
               </div>
 
               <div className="pt-2">
-                <button
-                  onClick={() => toggleConnection(item.id)}
-                  className={`w-full rounded-xl py-2.5 text-xs font-semibold transition ${
-                    item.connected
-                      ? "border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
-                      : "bg-indigo-600 text-white hover:bg-indigo-500"
-                  }`}
-                >
-                  {item.connected ? "Disconnect Service" : "Connect Integration"}
-                </button>
+                {item.type === "website" ? <a className="text-indigo-300" href="/appointments">Manage booking services</a> :
+                  <p className="text-xs text-slate-400">{item.type === "email" ? "Configured on the server using SMTP credentials." : "This connector is not installed."}</p>}
               </div>
             </div>
           ))}

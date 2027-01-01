@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useMemo, useState } from "react";
 import { CalendarDays, CheckCircle2, Clock3, Play } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAppointments, updateAppointment } from "@/api/appointments.api";
@@ -34,9 +35,7 @@ export default function MySchedule() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadAppointments();
-  }, [loadAppointments]);
+  usePageLoad(loadAppointments, loadAppointments);
 
   const visibleAppointments = useMemo(() => {
     if (activeTab === "THIS WEEK") {
@@ -141,7 +140,7 @@ export default function MySchedule() {
                     </div>
                     <div className="flex items-center gap-2.5 self-start md:self-auto">
                       {item.status === "SCHEDULED" && <button disabled={saving} onClick={() => saveChanges(item._id, { status: "CONFIRMED" })} className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50">Accept</button>}
-                      {!completed && <button disabled={saving} onClick={() => saveChanges(item._id, { status: inProgress ? "COMPLETED" : "IN_PROGRESS" })} className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50 ${inProgress ? "bg-emerald-600 hover:bg-emerald-500" : "bg-indigo-600 hover:bg-indigo-500"}`}>
+                      {!completed && item.status !== "CANCELLED" && <button disabled={saving} onClick={() => saveChanges(item._id, { status: inProgress ? "COMPLETED" : "IN_PROGRESS" })} className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50 ${inProgress ? "bg-emerald-600 hover:bg-emerald-500" : "bg-indigo-600 hover:bg-indigo-500"}`}>
                         {inProgress ? <><CheckCircle2 size={14} />Complete Service</> : <><Play size={13} />Start Service</>}
                       </button>}
                       <button disabled={saving} onClick={() => { setSelectedAppointment(item); setNoteText(item.notes || ""); }} className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-medium text-slate-400 hover:border-slate-600 hover:text-white disabled:opacity-50">{item.notes ? "Edit Note" : "Add Note"}</button>

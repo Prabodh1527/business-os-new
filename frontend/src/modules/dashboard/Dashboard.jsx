@@ -1,22 +1,7 @@
 // frontend/src/modules/dashboard/Dashboard.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Brain,
-  IndianRupee,
-  Users,
-  AlertTriangle,
-  Clock,
-  Sparkles,
-  Calendar,
-  Package,
-  TrendingUp,
-  Plus,
-  ArrowRight,
-  ExternalLink,
-  ShieldCheck,
-  Zap,
-} from "lucide-react";
+import { Brain, IndianRupee, Users, AlertTriangle, Clock, Sparkles, Calendar, Package, TrendingUp, Plus, ArrowRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchDashboardAnalytics } from "@/api/analytics.api";
 import API from "@/api/axios";

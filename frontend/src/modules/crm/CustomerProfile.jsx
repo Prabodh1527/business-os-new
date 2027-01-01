@@ -1,20 +1,6 @@
 // frontend/src/modules/crm/CustomerProfile.jsx
 import { useState, useEffect } from "react";
-import {
-  ArrowLeft,
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  Calendar,
-  BadgeCheck,
-  Edit,
-  Trash2,
-  Clock3,
-  IndianRupee,
-  CalendarDays,
-  NotebookPen,
-} from "lucide-react";
+import { ArrowLeft, User, Phone, Mail, MapPin, Calendar, BadgeCheck, Edit, Trash2, NotebookPen } from "lucide-react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { fetchCustomerById, deleteCustomer } from "@/api/customer.api";
@@ -57,6 +43,7 @@ export default function CustomerProfile() {
     }
   };
 
+  if (!customerId) return <Link to="/crm" className="text-indigo-300">Choose a customer from the directory</Link>;
   if (loading) {
     return <div className="p-8 text-center text-slate-400">Loading customer profile...</div>;
   }

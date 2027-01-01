@@ -1,15 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  Receipt,
-  Plus,
-  Trash2,
-  Calendar,
-  CreditCard,
-  QrCode,
-  FileText,
-} from "lucide-react";
+import { ArrowLeft, Receipt, Plus, Trash2, Calendar, FileText } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { createInvoice, updateInvoice, fetchInvoiceById } from "@/api/billing.api";
 import { fetchInventory } from "@/api/inventory.api";
@@ -42,7 +33,7 @@ export default function CreateInvoice() {
 
   const [customers, setCustomers] = useState([]);
   const [catalog, setCatalog] = useState([]);
-  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [, setLoadingCatalog] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 

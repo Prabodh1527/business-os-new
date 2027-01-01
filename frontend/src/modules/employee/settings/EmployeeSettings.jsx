@@ -1,35 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  User,
-  Shield,
-  Palette,
-  Bell,
-  Lock,
-  Save,
-  CheckCircle2,
-  Calendar,
-  Phone,
-  Mail,
-  Building,
-  CreditCard,
-  MapPin,
-  HeartHandshake,
-  Sparkles,
-  KeyRound,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  Send,
-  Copy,
-  Check,
-  ExternalLink,
-  Unlink,
-  Loader2,
-  Clock,
-  MessageSquare,
-  Bot,
-} from "lucide-react";
+import { User, Shield, Palette, Bell, Lock, Save, CheckCircle2, Calendar, Mail, CreditCard, MapPin, HeartHandshake, KeyRound, AlertCircle, Eye, EyeOff, Send, Copy, Check, ExternalLink, Unlink, Loader2, Clock, MessageSquare, Bot } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchMyEmployeeProfile, updateMyEmployeeProfile } from "@/api/employees.api";
 import { updatePasswordApi } from "@/api/auth.api";
@@ -41,7 +13,7 @@ import {
 } from "@/api/telegram.api";
 
 export default function EmployeeSettings() {
-  const { user, token } = useAuth();
+  const { user, token, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState("profile");
 
   const [loading, setLoading] = useState(true);
@@ -132,9 +104,7 @@ export default function EmployeeSettings() {
     }
   }, []);
 
-  useEffect(() => {
-    loadTelegramData();
-  }, [loadTelegramData]);
+  usePageLoad(loadTelegramData, loadTelegramData);
 
   const handleGenerateLinkCode = async () => {
     setGeneratingCode(true);
@@ -218,9 +188,7 @@ export default function EmployeeSettings() {
     }
   }, [token, user]);
 
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+  usePageLoad(loadProfile, loadProfile);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -267,8 +235,8 @@ export default function EmployeeSettings() {
     setPasswordError("");
     setPasswordSuccess("");
 
-    if (passwordForm.newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters long.");
+    if (passwordForm.newPassword.length < 8) {
+      setPasswordError("New password must be at least 8 characters long.");
       return;
     }
 
@@ -288,9 +256,9 @@ export default function EmployeeSettings() {
       );
 
       if (res.success) {
-        setPasswordSuccess("Password updated successfully! Please keep it secure.");
+        setPasswordSuccess("Password updated. Sign in again with your new password.");
         setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-        setTimeout(() => setPasswordSuccess(""), 4000);
+        setTimeout(signOut, 1500);
       } else {
         setPasswordError(res.message || "Failed to update password.");
       }

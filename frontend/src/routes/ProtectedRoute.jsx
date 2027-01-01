@@ -1,7 +1,8 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 
 export default function ProtectedRoute({ allowedRoles, children }) {
+  const { pathname } = useLocation();
   const { user, loading, isAuthenticated } = useAuth();
 
   // 2. Show loading state while checking session
@@ -29,6 +30,9 @@ export default function ProtectedRoute({ allowedRoles, children }) {
     }
   }
 
+  if (user.role === "EMPLOYEE" && user.disabled?.includes(pathname.split("/").filter(Boolean).at(-1))) {
+    return <Navigate to="/employee/dashboard" replace />;
+  }
   // 5. Render children or nested router <Outlet /> wrapper
   return children ? children : <Outlet />;
 }

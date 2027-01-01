@@ -23,6 +23,7 @@ const customerSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    segment: { type: String, trim: true, default: "" },
     company: {
       type: String,
       default: "",

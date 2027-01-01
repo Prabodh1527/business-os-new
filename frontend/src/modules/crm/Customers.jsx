@@ -1,27 +1,18 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 // frontend/src/modules/crm/Customers.jsx
-import { useState, useEffect, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import {
-  Search,
-  Plus,
-  Filter,
-  Download,
-  Users,
-  UserPlus,
-  Crown,
-  TrendingUp,
-  UserX,
-  Trash2,
-} from "lucide-react";
+import { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
+import { Search, Plus, Users, UserPlus, Crown, TrendingUp, UserX, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchCustomers, deleteCustomer } from "@/api/customer.api";
 
 export default function Customers() {
-  const navigate = useNavigate();
+
   const { token } = useAuth();
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [segment, setSegment] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
   const loadData = async () => {
@@ -39,9 +30,7 @@ export default function Customers() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   const handleDelete = async (id, name, e) => {
     e.stopPropagation();
@@ -60,12 +49,13 @@ export default function Customers() {
       const matchesSearch =
         c.name?.toLowerCase().includes(search.toLowerCase()) ||
         c.email?.toLowerCase().includes(search.toLowerCase()) ||
-        c.phone?.includes(search);
+        c.phone?.includes(search) || c.company?.toLowerCase().includes(search.trim().toLowerCase()) ||
+        c.segment?.toLowerCase().includes(search.trim().toLowerCase());
       const matchesStatus =
         statusFilter === "ALL" || (c.status || "ACTIVE").toUpperCase() === statusFilter;
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus && (!segment || c.segment === segment);
     });
-  }, [customers, search, statusFilter]);
+  }, [customers, search, statusFilter, segment]);
 
   // Live KPI aggregations
   const totalCount = customers.length;
@@ -170,6 +160,11 @@ export default function Customers() {
             <option value="INACTIVE">Inactive</option>
             <option value="VIP">VIP</option>
           </select>
+          <select aria-label="Customer segment" className="rounded-xl border border-slate-700 bg-slate-800 p-2 text-sm" value={segment} onChange={e => setSegment(e.target.value)}>
+            <option value="">All segments</option>
+            {[...new Set(customers.map(c => c.segment).filter(Boolean))].sort().map(name => <option key={name}>{name}</option>)}
+          </select>
+          <button type="button" className="text-sm text-indigo-300" onClick={() => { setSegment(""); setSearch(""); setStatusFilter("ALL"); }}>Reset ({filteredCustomers.length}/{customers.length})</button>
         </div>
       </div>
 
@@ -216,7 +211,8 @@ export default function Customers() {
                   <td className="p-4 font-medium text-white">
                     <div>
                       <p>{customer.name}</p>
-                      {customer.company && (
+                      {customer.segment && <p className="text-xs text-indigo-300">{customer.segment}</p>}
+                    {customer.company && (
                         <p className="text-xs text-slate-500">{customer.company}</p>
                       )}
                     </div>

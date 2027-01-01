@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
 import { BellRing, CheckCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from "@/api/notifications.api";
@@ -22,9 +23,7 @@ export default function EmployeeNotifications() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+  usePageLoad(loadNotifications, loadNotifications);
 
   const markRead = async (id) => {
     try {

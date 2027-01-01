@@ -1,19 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import {
-  ArrowRight,
-  Building2,
-  ShieldCheck,
-  Eye,
-  EyeOff,
-  Mail,
-  Lock,
-  AlertCircle,
-  Sparkles,
-  HelpCircle,
-  ChevronRight,
-  UserCheck,
-} from "lucide-react";
+import { ArrowRight, Building2, ShieldCheck, Eye, EyeOff, Mail, Lock, AlertCircle, Sparkles, HelpCircle, UserCheck } from "lucide-react";
 import AuthLayout from "@/layouts/AuthLayout";
 import { useAuth } from "@/context/AuthContext";
 
@@ -102,6 +89,10 @@ export default function Login() {
       }
 
       const userRole = result.user?.role?.toUpperCase() || mode;
+      if (userRole === "OWNER" && !result.user?.onboardingCompleted) {
+        navigate("/onboarding", { replace: true });
+        return;
+      }
       const fromPath = location.state?.from?.pathname;
       if (fromPath) {
         navigate(fromPath, { replace: true });

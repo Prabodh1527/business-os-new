@@ -1,21 +1,7 @@
-import { useEffect, useState } from 'react';
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  IndianRupee,
-  TrendingUp,
-  Users,
-  Package,
-  CalendarDays,
-  ArrowRight,
-  FileText,
-  BarChart3,
-  Receipt,
-  Download,
-  Wallet,
-  ShieldCheck,
-  AlertTriangle,
-  RefreshCw,
-} from 'lucide-react';
+import { IndianRupee, TrendingUp, Users, Package, ArrowRight, BarChart3, Receipt, Download, Wallet, RefreshCw } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -49,9 +35,7 @@ export default function Reports() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [token]);
+  usePageLoad(loadData, token);
 
   // Export full report as CSV
   const handleExportCSV = () => {

@@ -1,5 +1,5 @@
 // frontend/src/components/dashboard/BusinessHealthCard.jsx
-import { Activity, ArrowUpRight, TrendingUp, ShieldCheck, CircleDollarSign, Calendar } from "lucide-react";
+import { ArrowUpRight, TrendingUp, ShieldCheck, CircleDollarSign, Calendar } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function BusinessHealthCard({ summary, isFresh, healthScore }) {

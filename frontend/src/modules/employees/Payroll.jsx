@@ -1,34 +1,8 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 import StaffSubNav from "@/components/employees/StaffSubNav";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  BadgeCheck,
-  CheckCircle,
-  Clock,
-  Download,
-  IndianRupee,
-  Plus,
-  Users,
-  Settings,
-  Calculator,
-  Send,
-  Eye,
-  AlertCircle,
-  ChevronDown,
-  FileText,
-  Percent,
-  Calendar,
-  Briefcase,
-  X,
-  Edit2,
-  Lock,
-  MailCheck,
-  ShieldAlert,
-  Loader2,
-  RefreshCw,
-  Printer,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle, Clock, Download, IndianRupee, Plus, Users, Calculator, Send, Eye, AlertCircle, Percent, Calendar, Briefcase, X, Edit2, Lock, Loader2, Printer, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchEmployees } from "@/api/employees.api";
 import {
@@ -62,7 +36,7 @@ const generateMonthOptions = () => {
 };
 
 export default function Payroll() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [activeTab, setActiveTab] = useState("RUNS"); // RUNS, RULES, LEAVE_POLICY
   const [payroll, setPayroll] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -120,9 +94,7 @@ export default function Payroll() {
     }
   }, [token, selectedMonth]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  usePageLoad(loadData, loadData);
 
   // Run Backend Calculation Engine
   const handleCalculatePayroll = async () => {
@@ -233,7 +205,6 @@ export default function Payroll() {
       setActionLoading(false);
     }
   };
-
 
   // Download PDF
   const handleDownloadPdf = async (record) => {
@@ -353,7 +324,6 @@ export default function Payroll() {
   const paidCount = filteredRecords.filter((p) => p.status === "Paid").length;
   const approvedCount = filteredRecords.filter((p) => p.status === "Approved").length;
   const calculatedCount = filteredRecords.filter((p) => p.status === "Calculated" || p.status === "Reviewed").length;
-  const pendingCount = filteredRecords.filter((p) => p.status === "Draft" || p.status === "Pending").length;
 
   // Export CSV
   const exportCSV = () => {
@@ -556,7 +526,6 @@ export default function Payroll() {
               </button>
             </div>
           </div>
-
 
           {/* Stats KPIs */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

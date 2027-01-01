@@ -9,41 +9,6 @@ const API_URL = RAW_BASE.endsWith("/api")
   ? `${RAW_BASE}/auth`
   : `${RAW_BASE}/api/auth`;
 
-export const demoAccounts = {
-  OWNER: {
-    id: "owner-1",
-    name: "Prabodh Singh",
-    email: "owner@businessos.com",
-    password: "password123",
-    role: "OWNER",
-    company: "Northstar Studio",
-  },
-  MANAGER: {
-    id: "manager-1",
-    name: "Asha Mehta",
-    email: "manager@businessos.com",
-    password: "password123",
-    role: "MANAGER",
-    company: "Northstar Studio",
-  },
-  RECEPTIONIST: {
-    id: "receptionist-1",
-    name: "Ravi Kumar",
-    email: "receptionist@businessos.com",
-    password: "password123",
-    role: "RECEPTIONIST",
-    company: "Northstar Studio",
-  },
-  EMPLOYEE: {
-    id: "employee-1",
-    name: "Neha Rao",
-    email: "employee@businessos.com",
-    password: "password123",
-    role: "EMPLOYEE",
-    company: "Northstar Studio",
-  },
-};
-
 export function getStoredUser() {
   try {
     const stored = localStorage.getItem(AUTH_STORAGE_KEY);
@@ -71,44 +36,15 @@ export function clearAuthStorage() {
 export async function signInWithCredentials(email, password) {
   const normalizedEmail = email.trim().toLowerCase();
 
-  // Try backend first
-  try {
-    const response = await fetch(`${API_URL}/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: normalizedEmail, password }),
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      const nextUser = {
-        ...data,
-        onboardingCompleted: Boolean(localStorage.getItem(ONBOARDING_STORAGE_KEY)),
-      };
-      persistUser(nextUser);
-      return { success: true, user: nextUser, message: "Signed in successfully." };
-    }
-  } catch (error) {
-    console.warn("Backend unavailable, checking demo accounts...", error);
-  }
-
-  // Fallback to Demo Accounts
-  const account = Object.values(demoAccounts).find(
-    (entry) => entry.email === normalizedEmail && entry.password === password
-  );
-
-  if (!account) {
-    return { success: false, message: "Invalid email or password." };
-  }
-
-  const nextUser = {
-    ...account,
-    onboardingCompleted: Boolean(localStorage.getItem(ONBOARDING_STORAGE_KEY)),
-  };
-
-  persistUser(nextUser);
-  return { success: true, user: nextUser, message: "Signed in successfully." };
+  const response = await fetch(API_URL + "/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: normalizedEmail, password }),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.token) return { success: false, message: data.message || "Login failed." };
+  persistUser(data.user);
+  localStorage.setItem("token", data.token);
+  return data;
 }
 
 export async function signUpWithRole(name, email, password, role = "OWNER") {

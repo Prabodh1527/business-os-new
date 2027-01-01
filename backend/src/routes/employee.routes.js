@@ -200,6 +200,8 @@ router.post("/archived/:id/restore", async (req, res) => {
 
     // Re-create Employee in active collection
     const restoredEmployee = await Employee.create({
+      ...archive.profileSnapshot,
+      _id: undefined,
       tenantId: req.tenantId,
       employeeId: archive.employeeId || `EMP-${Math.floor(100 + Math.random() * 900)}`,
       name: archive.name,
@@ -212,12 +214,26 @@ router.post("/archived/:id/restore", async (req, res) => {
       status: "ACTIVE",
     });
 
-    // Optionally delete from archive collection
+    const temporaryPassword = crypto.randomBytes(18).toString("base64url");
+    try {
+      await User.create({
+        tenantId: req.tenantId, role: "EMPLOYEE", name: restoredEmployee.name,
+        email: restoredEmployee.email, employeeId: restoredEmployee.employeeId,
+        jobTitle: restoredEmployee.role, department: restoredEmployee.department,
+        password: await bcrypt.hash(temporaryPassword, 10),
+      });
+    } catch (error) {
+      await Employee.deleteOne({ _id: restoredEmployee._id, tenantId: req.tenantId });
+      if (error.code === 11000) return res.status(409).json({ success: false, message: "That login email is already in use." });
+      throw error;
+    }
+    res.set("Cache-Control", "no-store");
     await ArchivedEmployee.findByIdAndDelete(archive._id);
 
     return res.status(200).json({
       success: true,
       message: `Employee ${archive.name} has been restored to the active workforce directory.`,
+      temporaryPassword,
       employee: restoredEmployee,
       data: restoredEmployee,
     });
@@ -590,75 +606,13 @@ router.delete("/:id", async (req, res) => {
       tasks: tasks.map((t) => t.toObject()),
     });
 
-    // 3. Cascade delete from all active operational clusters
-    await Promise.all([
-      // Delete from active Employee collection
-      Employee.deleteOne({ _id: employee._id, tenantId: req.tenantId }),
-
-      // Remove employee login account so they can no longer access the portal
-      employee.email ? User.deleteOne({ role: "EMPLOYEE", email: employee.email, tenantId: req.tenantId }) : Promise.resolve(),
-
-      // Remove from active Payroll so payslips no longer show in payroll runs
-      Payroll.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.email ? [{ employeeEmail: employee.email }] : []),
-          ...(employee.name ? [{ employee: employee.name }] : []),
-        ],
-      }),
-
-      // Remove from active Attendance & corrections
-      Attendance.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.name ? [{ employeeName: employee.name }] : []),
-        ],
-      }),
-      AttendanceCorrection.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.email ? [{ employeeEmail: employee.email }] : []),
-          ...(employee.name ? [{ employeeName: employee.name }] : []),
-        ],
-      }),
-
-      // Remove from active Leaves
-      Leave.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-          ...(employee.email ? [{ employeeEmail: employee.email }] : []),
-          ...(employee.name ? [{ employee: employee.name }] : []),
-        ],
-      }),
-
-      // Remove / unassign from active Appointments
-      Appointment.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          { staffId: employee._id },
-          ...(employee.name ? [{ staff: employee.name }] : []),
-          ...(employee.employeeId ? [{ employeeId: employee.employeeId }] : []),
-        ],
-      }),
-
-      // Remove / unassign from active Tasks
-      Task.deleteMany({
-        tenantId: req.tenantId,
-        $or: [
-          ...(employee.employeeId ? [{ assignedTo: employee.employeeId }] : []),
-          ...(employee.name ? [{ assignedTo: employee.name }] : []),
-          ...(employee.email ? [{ assignedToEmail: employee.email }] : []),
-        ],
-      }),
-    ]);
+    // Keep operational history and revoke access before removing the directory entry.
+    await User.deleteOne({ tenantId: req.tenantId, role: "EMPLOYEE", email: employee.email });
+    await Employee.deleteOne({ _id: employee._id, tenantId: req.tenantId });
 
     return res.status(200).json({
       success: true,
-      message: `Employee ${employee.name} offboarded and removed from all active clusters. All historical records archived in Settings.`,
+      message: `Employee ${employee.name} offboarded. Historical records have been retained.`,
       archivedId: archivedDoc._id,
       archivedCounts: {
         payroll: payrolls.length,

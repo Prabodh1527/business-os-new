@@ -37,13 +37,16 @@ export const protect = async (req, res, next) => {
 
     const workspace = { _id: user.tenantId, status: "ACTIVE" };
     if (user.role === "OWNER") workspace.ownerId = user._id;
-    if (!await Tenant.exists(workspace)) return reject();
+    const tenant = await Tenant.findOne(workspace).select("staffAccess").lean();
+    if (!tenant) return reject();
 
     req.user = user;
     req.companyId = req.tenantId = String(user.tenantId);
     if (user.role === "EMPLOYEE") {
       const module = req.baseUrl.split("/").pop().toLowerCase();
-      if (!employeeRoutes[module]?.test(req.method + " " + req.path) ||
+      req.disabled = tenant.staffAccess?.find(row => row.title === user.jobTitle)?.disabled || [];
+      const permission = { appointments: "schedule", payroll: "payslips", masters: "leaves" }[module] || module;
+      if (req.disabled.includes(permission) || !employeeRoutes[module]?.test(req.method + " " + req.path) ||
           (module === "masters" && req.query.type !== "Leave Type")) {
         return res.status(403).json({ success: false, message: "This action requires owner access." });
       }

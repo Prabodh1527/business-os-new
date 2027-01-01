@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -33,9 +34,9 @@ router.get("/webhook/:tenantId", async (req, res) => {
     const challenge = req.query["hub.challenge"];
 
     const tenant = await Tenant.findById(tenantId);
-    const expectedToken = tenant?.whatsappConfig?.webhookVerifyToken || "business_os_wa_verify_token";
+    const expectedToken = tenant?.whatsappConfig?.webhookVerifyToken;
 
-    if (mode === "subscribe" && token === expectedToken) {
+    if (mode === "subscribe" && expectedToken && expectedToken !== "business_os_wa_verify_token" && token === expectedToken) {
       console.log(`✅ WhatsApp Meta Webhook verified for tenant: ${tenantId}`);
       return res.status(200).send(challenge);
     }
@@ -53,6 +54,16 @@ router.get("/webhook/:tenantId", async (req, res) => {
 router.post("/webhook/:tenantId", async (req, res) => {
   try {
     const { tenantId } = req.params;
+    const secret = process.env.WHATSAPP_APP_SECRET;
+    if (!secret || !req.rawBody) return res.sendStatus(403);
+    const signature = Buffer.from(req.get("X-Hub-Signature-256") || "");
+    const expected = Buffer.from("sha256=" + createHmac("sha256", secret).update(req.rawBody).digest("hex"));
+    if (signature.length !== expected.length || !timingSafeEqual(signature, expected)) return res.sendStatus(403);
+    const tenant = await Tenant.findOne({ _id: tenantId, status: "ACTIVE" });
+    const phoneId = tenant?.whatsappConfig?.phoneNumberId;
+    const changes = req.body.entry?.flatMap(entry => entry.changes || []);
+    if (!tenant?.whatsappConfig?.connected || !phoneId || !changes?.length ||
+        changes.some(change => change.value?.metadata?.phone_number_id !== phoneId)) return res.sendStatus(403);
     handleIncomingWhatsAppMessage(tenantId, req.body).catch((err) =>
       console.error("WhatsApp webhook error:", err)
     );
@@ -106,7 +117,8 @@ router.get("/status", async (req, res) => {
         connectedAt: storedConfig.connectedAt || null,
         hasEnvConfig: Boolean(envToken && envPhoneId),
         maskedToken: effectiveToken ? `${effectiveToken.slice(0, 7)}...${effectiveToken.slice(-5)}` : "",
-        webhookVerifyToken: storedConfig.webhookVerifyToken || "business_os_wa_verify_token",
+        tenantId: req.tenantId,
+        webhookVerifyToken: storedConfig.webhookVerifyToken === "business_os_wa_verify_token" ? "" : storedConfig.webhookVerifyToken,
         notificationPreferences: storedConfig.notificationPreferences || {
           appointments: true,
           invoices: true,
@@ -201,7 +213,7 @@ router.post("/connect", async (req, res) => {
       businessAccountId: businessAccountId || "",
       connected: true,
       connectedAt: new Date(),
-      webhookVerifyToken: tenant.whatsappConfig?.webhookVerifyToken || "business_os_wa_verify_token",
+      webhookVerifyToken: randomBytes(24).toString("hex"),
       notificationPreferences: {
         appointments: existingPrefs.appointments !== false,
         invoices: existingPrefs.invoices !== false,

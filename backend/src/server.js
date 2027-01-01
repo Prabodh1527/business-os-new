@@ -7,6 +7,7 @@ import connectDB from "./config/db.js";
 import { createTransporter } from "./utils/email.js";
 
 // Import route handlers
+import fileRoutes from "./routes/file.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import invoiceRoutes from "./routes/invoice.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
@@ -62,7 +63,9 @@ app.use(
 );
 
 
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "2mb", verify(req, res, buffer) {
+  if (req.path.includes("/whatsapp/webhook/")) req.rawBody = buffer;
+} }));
 app.use(express.urlencoded({ extended: false }));
 
 // ==========================================
@@ -70,7 +73,8 @@ app.use(express.urlencoded({ extended: false }));
 const unsafe = value => value && typeof value === "object" &&
   Object.entries(value).some(([key, child]) => key.startsWith("$") || key.includes(".") || unsafe(child));
 app.use((req, res, next) => {
-  if (unsafe(req.body) || unsafe(req.query) || Array.isArray(req.body)) {
+  const handshake = /^\/(api\/)?whatsapp\/webhook\//.test(req.path) && req.method === "GET";
+  if (unsafe(req.body) || (!handshake && unsafe(req.query)) || Array.isArray(req.body)) {
     return res.status(400).json({ success: false, message: "Invalid request fields." });
   }
   for (const field of ["tenantId", "companyId", "_id", "__v", "createdAt", "updatedAt"]) {
@@ -98,6 +102,7 @@ if (startupTransporter) {
 // API ROUTES
 // ==========================================
 // Auth
+app.use("/api/files", fileRoutes);
 app.use("/api/auth", authRoutes);
 
 // Core Modules
@@ -165,7 +170,7 @@ app.use((err, req, res, next) => {
   console.error("❌ Global Server Error:", err.stack);
   res.status(err.status || 500).json({
     success: false,
-    message: err.message || "Internal Server Error",
+    message: err.status === 413 ? "The upload exceeds the size limit." : "Request could not be processed.",
   });
 });
 

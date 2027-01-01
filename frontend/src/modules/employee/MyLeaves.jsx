@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, FileText, PlusCircle, Trash2, Calendar, ShieldCheck } from "lucide-react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useMemo, useState } from "react";
+import { CheckCircle2, PlusCircle, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { deleteLeave, fetchLeaves, submitLeave, fetchLeaveBalance } from "@/api/leaves.api";
 import API from "@/api/axios";
@@ -52,11 +53,9 @@ export default function MyLeaves() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.employeeId]);
+  }, [token, user]);
 
-  useEffect(() => {
-    loadLeaves();
-  }, [loadLeaves]);
+  usePageLoad(loadLeaves, loadLeaves);
 
   const calculatedDays = useMemo(() => {
     if (!form.from || !form.to || form.to < form.from) return 0;

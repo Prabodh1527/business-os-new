@@ -1,5 +1,16 @@
 import Tenant from "../models/Tenant.js";
 
+function profile(tenant) {
+  const data = tenant.toObject();
+  delete data.telegramConfig;
+  delete data.whatsappConfig;
+  if (data.aiConfig) {
+    data.aiConfig.hasApiKey = Boolean(data.aiConfig.apiKey);
+    delete data.aiConfig.apiKey;
+  }
+  return data;
+}
+
 const resolveTenant = req => Tenant.findById(req.tenantId);
 
 // ==========================================
@@ -20,7 +31,8 @@ export const getMyTenant = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType } : tenant,
+      smtpConfigured: req.user.role === "EMPLOYEE" ? undefined : Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
+      data: req.user.role === "EMPLOYEE" ? { companyName: tenant.companyName, businessType: tenant.businessType } : profile(tenant),
     });
   } catch (error) {
     console.error("Get Tenant Error:", error);
@@ -98,8 +110,9 @@ export const updateMyTenant = async (req, res) => {
 
     if (req.body.aiConfig !== undefined) {
       tenant.aiConfig = {
-        ...tenant.aiConfig,
+        ...tenant.toObject().aiConfig,
         ...req.body.aiConfig,
+        apiKey: req.body.aiConfig.apiKey?.trim() || tenant.aiConfig?.apiKey || "",
       };
     }
 
@@ -120,7 +133,7 @@ export const updateMyTenant = async (req, res) => {
         onboardingCompleted === true
           ? "Business setup completed successfully."
           : "Business profile updated successfully.",
-      data: tenant,
+      data: profile(tenant),
     });
   } catch (error) {
     console.error("Update Tenant Error:", error);

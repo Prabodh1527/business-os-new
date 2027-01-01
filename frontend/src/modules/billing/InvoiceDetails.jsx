@@ -1,19 +1,5 @@
-import React, { useState, useEffect } from "react";
-import {
-  ArrowLeft,
-  Download,
-  Edit,
-  Printer,
-  User,
-  Mail,
-  Phone,
-  CreditCard,
-  Trash2,
-  Calendar,
-  AlertCircle,
-  Loader2,
-  FileText,
-} from "lucide-react";
+import { useState, useEffect } from "react";
+import { ArrowLeft, Download, Edit, Printer, User, CreditCard, Trash2, AlertCircle, Loader2, FileText } from "lucide-react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -36,11 +22,7 @@ export default function InvoiceDetails() {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    if (!invoiceId) {
-      setLoading(false);
-      setError("No invoice ID specified.");
-      return;
-    }
+    if (!invoiceId) return;
 
     const loadInvoice = async () => {
       try {
@@ -80,6 +62,7 @@ export default function InvoiceDetails() {
     }
   };
 
+  if (!invoiceId) return <button onClick={() => navigate("/billing/invoices")}>Choose an invoice</button>;
   if (loading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center space-x-2 text-slate-400">

@@ -8,7 +8,7 @@
       month: "short",
       year: "numeric",
     });
-  } catch (e) {
+  } catch {
     return dateStr;
   }
 };

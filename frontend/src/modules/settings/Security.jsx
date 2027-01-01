@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Trash2, AlertTriangle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
@@ -60,10 +60,10 @@ export default function Security() {
       return;
     }
 
-    if (formData.newPassword.length < 6) {
+    if (formData.newPassword.length < 8) {
       setMessage({
         type: "error",
-        text: "Password must be at least 6 characters long.",
+        text: "Password must be at least 8 characters long.",
       });
       return;
     }
@@ -111,6 +111,7 @@ export default function Security() {
           "Password updated successfully!",
       });
 
+      setTimeout(signOut, 1500);
       setFormData({
         currentPassword: "",
         newPassword: "",
@@ -321,7 +322,6 @@ export default function Security() {
         </form>
       </div>
 
-
       {/* ==========================================
           DANGER ZONE
       ========================================== */}
@@ -338,7 +338,6 @@ export default function Security() {
 
           </div>
 
-
           <div className="flex-1">
 
             <h2 className="text-xl font-semibold text-white">
@@ -349,7 +348,6 @@ export default function Security() {
               Permanently delete your Business OS
               workspace and all associated business data.
             </p>
-
 
             {/* Delete button */}
 
@@ -367,7 +365,6 @@ export default function Security() {
                 Delete Account
               </button>
             )}
-
 
             {/* Confirmation section */}
 
@@ -403,7 +400,6 @@ export default function Security() {
 
                 </div>
 
-
                 {/* Current password */}
 
                 <div className="mt-5">
@@ -425,7 +421,6 @@ export default function Security() {
                   />
 
                 </div>
-
 
                 {/* DELETE confirmation */}
 
@@ -449,7 +444,6 @@ export default function Security() {
 
                 </div>
 
-
                 {/* Error */}
 
                 {deleteError && (
@@ -457,7 +451,6 @@ export default function Security() {
                     {deleteError}
                   </div>
                 )}
-
 
                 {/* Actions */}
 
@@ -476,7 +469,6 @@ export default function Security() {
                   >
                     Cancel
                   </button>
-
 
                   <button
                     type="button"

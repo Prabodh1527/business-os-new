@@ -67,11 +67,12 @@ export default function IndustrySelection() {
       const tenant = current.data?.data;
 
       await API.put("/tenant/me", {
-        ...tenant,
+        onboardingCompleted: true,
         companyName: tenant.companyName,
         businessType: selectedIndustry,
       });
 
+      localStorage.setItem("business-os-onboarding", "completed");
       navigate("/onboarding/complete");
     } catch (err) {
       console.error("Industry save error:", err);

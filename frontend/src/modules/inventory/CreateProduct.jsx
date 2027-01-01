@@ -1,3 +1,4 @@
+import { useMasterOptions } from "@/hooks/useMasterOptions";
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -14,12 +15,14 @@ import { createProduct } from "@/api/inventory.api";
 import API from "@/api/axios";
 
 export default function CreateProduct() {
+  const options = useMasterOptions("Units of Measurement");
   const navigate = useNavigate();
   const { token } = useAuth();
 
   const [formData, setFormData] = useState({
     name: "",
     sku: "",
+    unit: "",
     category: "",
     stock: "",
     price: "",
@@ -44,7 +47,7 @@ export default function CreateProduct() {
         const res = await API.get("/masters?type=Product Category");
         if (res.data?.masters?.length > 0) {
           const names = res.data.masters.map((m) => m.name);
-          setCategoryOptions([...new Set([...names, ...categoryOptions])]);
+          setCategoryOptions(names);
         }
       } catch (err) {
         console.warn("Could not load category masters:", err);
@@ -74,6 +77,7 @@ export default function CreateProduct() {
       const payload = {
         name: formData.name.trim(),
         sku: formData.sku.trim() || `SKU-${Date.now().toString().slice(-6)}`,
+        unit: formData.unit.trim(),
         category: formData.category.trim() || "General",
         price: Number(formData.price) || 0,
         unitPrice: Number(formData.price) || 0,
@@ -241,6 +245,12 @@ export default function CreateProduct() {
             />
           </div>
 
+          <label className="block text-sm text-slate-300">
+            Units of Measurement
+            <input className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white"
+              name="unit" value={formData.unit} onChange={handleChange} list="unit-options" placeholder="Choose or enter a value" />
+            <datalist id="unit-options">{options.map(name => <option key={name} value={name} />)}</datalist>
+          </label>
           {/* Supplier */}
           <div className="md:col-span-2">
             <label className="mb-2 block text-sm text-slate-300">Supplier Name</label>

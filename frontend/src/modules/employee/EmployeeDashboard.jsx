@@ -1,32 +1,7 @@
+import { usePageLoad } from "@/hooks/usePageLoad";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BadgeCheck,
-  CalendarDays,
-  CalendarRange,
-  Check,
-  CheckCircle2,
-  ClipboardList,
-  Clock,
-  Clock3,
-  FileText,
-  Flame,
-  Megaphone,
-  MessageCircle,
-  PenLine,
-  Plus,
-  Send,
-  Sparkles,
-  Square,
-  Timer,
-  Trash2,
-  TrendingUp,
-  User,
-  UserCheck,
-  Zap,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, CalendarRange, Check, CheckCircle2, ClipboardList, Clock, Clock3, Flame, Megaphone, MessageCircle, PenLine, Plus, Sparkles, Square, TrendingUp, User, UserCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAppointments, updateAppointment } from "@/api/appointments.api";
 import { fetchAttendance, clockIn, clockOut } from "@/api/attendance.api";
@@ -89,6 +64,7 @@ export default function EmployeeDashboard() {
   });
   const [notesSaved, setNotesSaved] = useState(false);
 
+  const can = key => !user?.disabled?.includes(key);
   const loadDashboard = useCallback(async () => {
     if (!token) return;
     try {
@@ -102,12 +78,12 @@ export default function EmployeeDashboard() {
         balanceResponse,
         tenantResponse,
       ] = await Promise.all([
-        fetchAppointments(token),
-        fetchTasks(token),
-        fetchAttendance(token, { date: today() }),
-        fetchLeaves(token),
+        user?.disabled?.includes("schedule") ? {} : fetchAppointments(token),
+        user?.disabled?.includes("tasks") ? {} : fetchTasks(token),
+        user?.disabled?.includes("attendance") ? {} : fetchAttendance(token, { date: today() }),
+        user?.disabled?.includes("leaves") ? {} : fetchLeaves(token),
         fetchNotifications(token),
-        user?.employeeId
+        !user?.disabled?.includes("leaves") && user?.employeeId
           ? fetchLeaveBalance(user.employeeId, token).catch(() => ({ balance: [] }))
           : Promise.resolve({ balance: [] }),
         API.get("/tenant/me").catch(() => null),
@@ -131,11 +107,9 @@ export default function EmployeeDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.employeeId]);
+  }, [token, user]);
 
-  useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+  usePageLoad(loadDashboard, loadDashboard);
 
   // Telemetry computations
   const todayAppointments = useMemo(
@@ -162,7 +136,6 @@ export default function EmployeeDashboard() {
   // Ticking shift timer effect
   useEffect(() => {
     if (!clockedIn) {
-      setElapsedSeconds(0);
       return;
     }
 
@@ -178,7 +151,6 @@ export default function EmployeeDashboard() {
       }
     };
 
-    updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
   }, [clockedIn, attendanceToday]);
@@ -237,7 +209,7 @@ export default function EmployeeDashboard() {
 
     try {
       await updateTask(task._id, { status: nextStatus }, token);
-    } catch (err) {
+    } catch {
       // Revert on error
       setData((prev) => ({
         ...prev,
@@ -407,35 +379,35 @@ export default function EmployeeDashboard() {
 
             {/* Quick Action Navigation Pills */}
             <div className="pt-2 flex flex-wrap gap-2 text-xs">
-              <Link
+              {can("schedule") && <Link
                 to="/employee/schedule"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-semibold text-white shadow-md shadow-indigo-600/30 transition"
               >
                 <CalendarDays size={13} /> View Schedule
-              </Link>
-              <Link
+              </Link>}
+              {can("tasks") && <Link
                 to="/employee/tasks"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 font-semibold text-slate-200 border border-slate-700 transition"
               >
                 <ClipboardList size={13} className="text-emerald-400" /> My Tasks
-              </Link>
-              <Link
+              </Link>}
+              {can("attendance") && <Link
                 to="/employee/attendance"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 font-semibold text-slate-200 border border-slate-700 transition"
               >
                 <Clock3 size={13} className="text-teal-400" /> Attendance Log
-              </Link>
-              <Link
+              </Link>}
+              {can("leaves") && <Link
                 to="/employee/leaves"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 font-semibold text-slate-200 border border-slate-700 transition"
               >
                 <CalendarRange size={13} className="text-purple-400" /> Apply Leave
-              </Link>
+              </Link>}
             </div>
           </div>
 
           {/* Shift Telemetry & Real-Time Stopwatch Clock */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/90 backdrop-blur-md p-5 shadow-xl min-w-[280px]">
+          {can("attendance") && (<div className="flex flex-col gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/90 backdrop-blur-md p-5 shadow-xl min-w-[280px]">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
@@ -489,7 +461,7 @@ export default function EmployeeDashboard() {
               <Clock3 size={16} />
               <span>{busy ? "Updating Shift..." : clockedIn ? "Clock Out Shift" : "Start Shift / Clock In"}</span>
             </button>
-          </div>
+          </div>)}
         </div>
       </section>
 
@@ -518,7 +490,7 @@ export default function EmployeeDashboard() {
 
       {/* ─── METRIC & KPI CARDS WITH LIVE ARROW LINKS ─── */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {cards.map((card) => {
+        {cards.filter(card => can(card.link.split("/").pop())).map((card) => {
           const Icon = card.icon;
           return (
             <div
@@ -598,7 +570,7 @@ export default function EmployeeDashboard() {
       {/* ─── CORE OPERATIONS TWO-COLUMN WORKBENCH ─── */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* TODAY'S SCHEDULE WORKBENCH WITH WHATSAPP PING & COMPLETION */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-sm">
+          {can("schedule") && (<section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-sm">
           <div className="flex items-center justify-between pb-4 border-b border-slate-800">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -613,12 +585,12 @@ export default function EmployeeDashboard() {
                 </p>
               </div>
             </div>
-            <Link
+            {can("schedule") && <Link
               to="/employee/schedule"
               className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition"
             >
               View Schedule <ArrowUpRight size={14} />
-            </Link>
+            </Link>}
           </div>
 
           <div className="mt-4 space-y-3">
@@ -696,10 +668,10 @@ export default function EmployeeDashboard() {
               </div>
             )}
           </div>
-        </section>
+        </section>)}
 
         {/* ASSIGNED TASKS WORKBENCH WITH INLINE TOGGLE & QUICK ADD */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-sm flex flex-col justify-between">
+          {can("tasks") && (<section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-2.5">
@@ -715,12 +687,12 @@ export default function EmployeeDashboard() {
                   </p>
                 </div>
               </div>
-              <Link
+              {can("tasks") && <Link
                 to="/employee/tasks"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition"
               >
                 Manage Tasks <ArrowUpRight size={14} />
-              </Link>
+              </Link>}
             </div>
 
             <div className="mt-4 space-y-2.5">
@@ -809,7 +781,7 @@ export default function EmployeeDashboard() {
               </button>
             </div>
           </form>
-        </section>
+        </section>)}
       </div>
 
       {/* ─── STAFF SCRATCHPAD & LEAVE QUOTA GAUGES ─── */}
@@ -864,7 +836,7 @@ export default function EmployeeDashboard() {
         </section>
 
         {/* TIME-OFF & LEAVE BALANCES GAUGES */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-sm">
+          {can("leaves") && (<section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-sm">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
@@ -879,12 +851,12 @@ export default function EmployeeDashboard() {
                 </p>
               </div>
             </div>
-            <Link
+            {can("leaves") && <Link
               to="/employee/leaves"
               className="inline-flex items-center gap-1 text-xs font-semibold text-purple-400 hover:text-purple-300 transition"
             >
               Request Leave <ArrowUpRight size={14} />
-            </Link>
+            </Link>}
           </div>
 
           <div className="mt-4 space-y-3.5">
@@ -950,7 +922,7 @@ export default function EmployeeDashboard() {
               </>
             )}
           </div>
-        </section>
+        </section>)}
       </div>
 
       {/* ─── ANNOUNCEMENTS & NOTIFICATIONS ─── */}
@@ -1011,34 +983,34 @@ export default function EmployeeDashboard() {
           Staff Operational Shortcuts
         </h2>
         <div className="mt-4 flex flex-wrap gap-3">
-          <Link
+          {can("attendance") && <Link
             to="/employee/attendance"
             className="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-emerald-500 hover:text-white hover:bg-slate-900 sm:text-sm"
           >
             <Clock3 size={16} className="text-emerald-400" />
             Attendance & Shifts
-          </Link>
-          <Link
+          </Link>}
+          {can("leaves") && <Link
             to="/employee/leaves"
             className="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-indigo-500 hover:text-white hover:bg-slate-900 sm:text-sm"
           >
             <CalendarRange size={16} className="text-indigo-400" />
             Apply For Leave
-          </Link>
-          <Link
+          </Link>}
+          {can("schedule") && <Link
             to="/employee/schedule"
             className="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-teal-500 hover:text-white hover:bg-slate-900 sm:text-sm"
           >
             <CalendarDays size={16} className="text-teal-400" />
             Duty Schedule
-          </Link>
-          <Link
+          </Link>}
+          {can("payslips") && <Link
             to="/employee/payslips"
             className="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-purple-500 hover:text-white hover:bg-slate-900 sm:text-sm"
           >
             <BadgeCheck size={16} className="text-purple-400" />
             My Payslips
-          </Link>
+          </Link>}
           <Link
             to="/employee/profile"
             className="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-sky-500 hover:text-white hover:bg-slate-900 sm:text-sm"

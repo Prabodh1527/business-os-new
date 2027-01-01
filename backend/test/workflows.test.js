@@ -114,9 +114,59 @@ test("Business OS isolated HTTP workflows", async t => {
     await request(route, token, null, 200, "DELETE");
     assert.equal((await product()).quantity, 5);
   });
+  await t.test("role changes apply to live sessions and custom status persists", async () => {
+    const save = disabled => request("tenant/staff-access", token, { staffAccess: [{ title: "Designer", disabled }] }, 200, "PUT");
+    await save(["tasks"]);
+    await request("tasks", staff.token, null, 403);
+    await save([]);
+    await request("tasks", staff.token);
+    await request("masters", token, { type: "Appointment Status", name: "Waiting room" }, 201);
+    const booking = { customer: "Avery", service: "Design", date: "2035-01-01", time: "09:00", status: "Waiting room" };
+    assert.equal((await request("appointments", token, booking, 201)).data.status, "WAITING_ROOM");
+    await request("appointments", token, { ...booking, status: "invalid" }, 400);
+  });
+  await t.test("private files round trip and isolation", async () => {
+    const base = "http://127.0.0.1:" + server.address().port + "/api/files";
+    const headers = { Authorization: "Bearer " + token, "Content-Type": "application/octet-stream" };
+    const upload = await fetch(base + "?name=memo.txt&category=Reports", { method: "POST", headers, body: "document" });
+    assert.equal(upload.status, 201);
+    const path = "files/" + (await upload.json()).data.id;
+    await request(path, b.token, null, 404);
+    await request("files", staff.token, null, 403);
+    assert.equal(await (await fetch(base + "/" + path.split("/")[1], { headers })).text(), "document");
+    await request(path, token, null, 200, "DELETE");
+  });
+  await t.test("supplier, procurement and loss reporting", async () => {
+    const supplier = (await request("suppliers", token, { name: "Supply Co" }, 201)).data;
+    const product = (await request("inventory", token)).data[0];
+    const order = (await request("purchase-orders", token, { items: [{ inventoryId: product._id, name: product.name, quantity: 4 }], supplier: supplier.name, amount: 100, itemsDescription: "Paper" }, 201)).data;
+    await request("purchase-orders/" + order._id, token, { status: "Received" }, 200, "PATCH");
+    await request("purchase-orders/" + order._id, token, { status: "Received" }, 200, "PATCH");
+    assert.equal((await request("inventory/" + product._id, token)).data.quantity, 9);
+    await request("expenses", token, { title: "Courier", category: "Delivery", amount: 43 }, 201);
+    assert.equal((await request("reports/summary", token)).data.financials.netProfit, -43);
+  });
+  await t.test("payroll approval, payment and personal payslip PDF", async () => {
+    const month = "January 2035";
+    const payroll = (await request("payroll/calculate", token, { month })).data[0];
+    const path = "payroll/" + payroll._id;
+    await request(path + "/pay", token, {}, 400);
+    await request(path + "/payslip", staff.token, null, 404);
+    await request(path + "/approve", token, {});
+    await request(path + "/pay", token, { paymentRef: "Test" });
+    assert.equal((await request("payroll/calculate", token, { month })).data[0].status, "Paid");
+    const pdf = await fetch("http://127.0.0.1:" + server.address().port + "/api/" + path + "/payslip",
+      { headers: { Authorization: "Bearer " + staff.token } });
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
+  });
   // EXTRA
   await t.test("deactivation revokes existing access", async () => {
     await request("employees/" + employee.data._id, token, { status: "INACTIVE" }, 200, "PATCH");
+    await request("employees/me", staff.token, null, 401);
+    const archived = await request("employees/" + employee.data._id, token, null, 200, "DELETE");
+    const restored = await request("employees/archived/" + archived.archivedId + "/restore", token, {});
+    const signedIn = await request("auth/login", null, { email: staff.user.email, password: restored.temporaryPassword });
+    assert.equal((await request("leaves", signedIn.token)).data[0].status, "Approved");
     await request("employees/me", staff.token, null, 401);
   });
 });

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { usePageLoad } from "@/hooks/usePageLoad";
+import { useCallback, useState } from "react";
 import {
   PlusCircle,
   Trash2,
@@ -37,9 +38,7 @@ export default function MyTasks() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
+  usePageLoad(loadTasks, loadTasks);
 
   const toggleTaskStatus = async (task) => {
     const nextStatus = task.status === "Completed" ? "Pending" : "Completed";

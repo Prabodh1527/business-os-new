@@ -7,7 +7,6 @@
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { Users } from "lucide-react";
 
 export default function CustomerGrowthChart({ data = [] }) {
   const chartData = data.length > 0 ? data : [
