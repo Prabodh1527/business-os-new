@@ -17,10 +17,10 @@ export const getDashboardAnalytics = async (req, res) => {
 
     const [invoices, totalCustomers, inventoryItems, appointments] =
       await Promise.all([
-        Invoice.find({ tenantId }).populate("customer", "name phone email").sort({ createdAt: -1 }),
+        Invoice.find({ tenantId }).sort({ createdAt: -1 }),
         Customer.countDocuments({ tenantId }),
         Inventory.find({ tenantId }),
-        Appointment.find({ tenantId }).populate("customerId", "name phone").populate("assignedEmployeeId", "name").sort({ date: -1 }),
+        Appointment.find({ tenantId }).sort({ date: -1 }),
       ]);
 
     let totalRevenue = 0;
@@ -58,7 +58,7 @@ export const getDashboardAnalytics = async (req, res) => {
       // Monthly aggregation
       const invDate = inv.createdAt ? new Date(inv.createdAt) : new Date();
       const monthName = months[invDate.getMonth()];
-      if (monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
+      if (invDate.getFullYear() === new Date().getFullYear() && monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
         monthlyRevenueMap[monthName] += paid > 0 ? paid : grandTotal;
       }
     });
@@ -116,8 +116,8 @@ export const getDashboardAnalytics = async (req, res) => {
     appointments.slice(0, 3).forEach((apt) => {
       recentActivities.push({
         type: "APPOINTMENT",
-        title: `Booking: ${apt.serviceName || "Service"}`,
-        subtitle: `${apt.customerId?.name || "Customer"} • ${apt.status || "Scheduled"}`,
+        title: `Booking: ${apt.service || "Service"}`,
+        subtitle: `${apt.customer?.name || "Customer"} • ${apt.status || "Scheduled"}`,
         time: apt.date || "Upcoming",
         timestamp: apt.createdAt ? new Date(apt.createdAt).getTime() : 0,
         color: "text-indigo-400",
@@ -139,12 +139,13 @@ export const getDashboardAnalytics = async (req, res) => {
 
     // Upcoming appointments
     const upcomingAppointments = appointments
-      .filter((a) => a.status !== "CANCELLED" && a.status !== "COMPLETED")
+      .filter((a) => a.date >= new Date().toISOString().slice(0, 10) && !["CANCELLED", "COMPLETED"].includes(a.status))
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
       .slice(0, 4)
       .map((a) => ({
         _id: a._id,
-        serviceName: a.serviceName || "Consultation",
-        customerName: a.customerId?.name || "Client",
+        serviceName: a.service || "Consultation",
+        customerName: a.customer?.name || "Client",
         date: a.date,
         time: a.startTime || a.time || "Scheduled",
         status: a.status || "CONFIRMED",

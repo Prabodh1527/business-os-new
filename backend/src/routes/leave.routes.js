@@ -194,6 +194,7 @@ router.post("/", async (req, res) => {
       reason,
       status: "Pending",
       isPaid,
+      isHalfDay: Boolean(isHalfDay),
     });
 
     // Trigger Telegram notification to Admin
@@ -263,7 +264,7 @@ router.patch("/:id", async (req, res) => {
               checkIn: "-",
               checkOut: "-",
               hours: 0,
-              status: "On Leave",
+              status: updated.isHalfDay ? "Half Day" : "On Leave",
               notes: `Approved leave: ${updated.type} (${updated.reason})`,
             },
           },

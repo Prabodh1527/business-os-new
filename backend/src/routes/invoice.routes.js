@@ -1,5 +1,5 @@
 import express from "express";
-import mongoose from "mongoose";
+import { saveWithStock, validateLines } from "../services/invoiceStock.js";
 import nodemailer from "nodemailer";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -8,7 +8,7 @@ import Inventory from "../models/inventory.model.js";
 import Tenant from "../models/Tenant.js";
 import { generateInvoicePdfBuffer } from "../utils/invoicePdf.js";
 import { recordAuditLog } from "../utils/auditLogger.js";
-import { notifyInvoiceEvent, notifyInventoryAlert } from "../services/telegramNotifier.service.js";
+import { notifyInvoiceEvent } from "../services/telegramNotifier.service.js";
 
 const router = express.Router();
 
@@ -102,7 +102,7 @@ router.get("/", async (req, res) => {
     });
   } catch (error) {
     console.error("❌ Error fetching invoices:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -124,7 +124,7 @@ router.get("/:id", async (req, res) => {
       data: invoice,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -155,6 +155,7 @@ router.post("/", async (req, res) => {
       });
     }
 
+    validateLines(items, discountTotal);
     const customerObj = typeof customer === "string" ? { name: customer } : customer;
 
     let subtotal = 0;
@@ -179,7 +180,7 @@ router.post("/", async (req, res) => {
     const randomSuffix = Math.floor(10000000 + Math.random() * 90000000);
     const invoiceNumber = `INV-${randomSuffix}`;
 
-    const newInvoice = await Invoice.create({
+    const newInvoice = new Invoice({
       tenantId: req.tenantId,
       userId: req.user?._id,
       invoiceNumber,
@@ -194,43 +195,13 @@ router.post("/", async (req, res) => {
       balanceDue: grandTotal,
       currency,
       paymentMethod: paymentMethod || "PENDING",
-      upiId: upiId || "merchant@upi",
+      upiId: upiId || "",
       dueDate: dueDate || null,
       notes: notes || "",
       status: "PENDING",
     });
 
-    // Auto-deduct stock for items tied to inventory
-    for (const item of items) {
-      const targetId = item._id || item.inventoryId || item.id;
-      const targetSku = item.sku;
-
-      let searchFilter = { tenantId: req.tenantId };
-      if (targetId && mongoose.Types.ObjectId.isValid(targetId)) {
-        searchFilter._id = targetId;
-      } else if (targetSku) {
-        searchFilter.sku = targetSku;
-      } else if (item.name) {
-        searchFilter.name = item.name;
-      }
-
-      if (searchFilter._id || searchFilter.sku || searchFilter.name) {
-        const qtyToDeduct = Number(item.quantity) || 1;
-        const updatedStockItem = await Inventory.findOneAndUpdate(
-          searchFilter,
-          { $inc: { quantity: -qtyToDeduct, stockQuantity: -qtyToDeduct } },
-          { new: true }
-        );
-
-        if (updatedStockItem && (updatedStockItem.quantity <= (updatedStockItem.minStockThreshold || 5))) {
-          notifyInventoryAlert({
-            tenantId: req.tenantId,
-            item: updatedStockItem,
-            eventType: "LOW_STOCK",
-          }).catch(() => {});
-        }
-      }
-    }
+    await saveWithStock(newInvoice, []);
 
     // Trigger Telegram invoice notification
     notifyInvoiceEvent({
@@ -246,8 +217,8 @@ router.post("/", async (req, res) => {
       data: newInvoice,
     });
   } catch (error) {
-    console.error("❌ Invoice Creation Error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    if (!error.status) console.error("Invoice Creation Error:", error);
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -267,13 +238,12 @@ const recordPayment = async (req, res, targetId, amount) => {
     return res.status(404).json({ success: false, message: "Invoice not found" });
   }
 
-  const newAmountPaid = (Number(invoice.amountPaid) || 0) + paymentAmount;
-  const newBalanceDue = Math.max(0, Number(invoice.grandTotal) - newAmountPaid);
-
-  invoice.amountPaid = newAmountPaid;
-  invoice.balanceDue = newBalanceDue;
-  invoice.status = newBalanceDue === 0 ? "PAID" : "PARTIAL";
-
+  const cents = Math.round(paymentAmount * 100);
+  if (!Number.isSafeInteger(cents) || cents < 1 || Math.abs(paymentAmount * 100 - cents) > 1e-6 ||
+      cents > Math.round(invoice.balanceDue * 100) || ["CANCELLED", "REFUNDED"].includes(invoice.status)) {
+    return res.status(400).json({ success: false, message: "Enter an amount up to the outstanding balance with at most two decimal places." });
+  }
+  invoice.amountPaid = (Math.round(invoice.amountPaid * 100) + cents) / 100;
   await invoice.save();
   await sendPaymentReceiptEmail(invoice, paymentAmount);
 
@@ -297,7 +267,7 @@ router.post("/:id/payment", async (req, res) => {
   try {
     return await recordPayment(req, res, req.params.id, req.body.amount);
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -310,7 +280,7 @@ router.post("/payment", async (req, res) => {
     }
     return await recordPayment(req, res, targetId, amount);
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -360,7 +330,7 @@ router.patch("/:id/status", async (req, res) => {
       data: invoice,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 
@@ -395,13 +365,15 @@ const handleUpdateInvoice = async (req, res) => {
     }
     if (businessType) invoice.businessType = businessType;
     if (paymentMethod) invoice.paymentMethod = paymentMethod;
-    if (upiId) invoice.upiId = upiId;
+    if (upiId !== undefined) invoice.upiId = upiId;
     if (dueDate !== undefined) invoice.dueDate = dueDate || null;
     if (notes !== undefined) invoice.notes = notes;
     if (terms !== undefined) invoice.terms = terms;
     if (currency) invoice.currency = currency;
 
-    if (items && Array.isArray(items) && items.length > 0) {
+    const previous = invoice.items.toObject();
+    if (items !== undefined) {
+      validateLines(items, discountTotal);
       let subtotal = 0;
       let taxTotal = 0;
 
@@ -435,7 +407,7 @@ const handleUpdateInvoice = async (req, res) => {
       invoice.status = status;
     }
 
-    await invoice.save();
+    await saveWithStock(invoice, previous);
 
     recordAuditLog({
       tenantId: req.tenantId,
@@ -567,7 +539,7 @@ router.post("/:id/send", async (req, res) => {
 // ==========================================
 router.delete("/:id", async (req, res) => {
   try {
-    const deletedInvoice = await Invoice.findOneAndDelete({
+    const deletedInvoice = await Invoice.findOne({
       _id: req.params.id,
       tenantId: req.tenantId,
     });
@@ -576,6 +548,7 @@ router.delete("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }
 
+    await saveWithStock(deletedInvoice, deletedInvoice.items, true);
     recordAuditLog({
       tenantId: req.tenantId,
       user: req.user,
@@ -590,7 +563,7 @@ router.delete("/:id", async (req, res) => {
       message: "Invoice deleted successfully",
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || (error.name === "VersionError" ? 409 : 500)).json({ success: false, message: error.name === "VersionError" ? "Invoice changed. Refresh and retry." : error.message });
   }
 });
 

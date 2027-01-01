@@ -67,6 +67,53 @@ test("Business OS isolated HTTP workflows", async t => {
     assert.equal((await request("leaves", staff.token)).data[0].status, "Approved");
     assert.equal((await request("attendance?date=2035-01-02", token)).data[0].status, "On Leave");
   });
+  await t.test("Masters, booking prices and staff schedule", async () => {
+    const route = "public/booking/" + a.tenant._id;
+    const service = { type: "Services", name: "Design", value: { price: 280, duration: 45 } };
+    const entry = await request("masters", token, service, 201);
+    await request("masters", token, { ...service, name: "design" }, 409);
+    assert.equal((await request("masters", b.token)).data.length, 0);
+    await request("masters/" + entry.data._id, token, { name: "Review" }, 200, "PATCH");
+    assert.equal((await request("appointments/services", token)).data[0].name, "Review");
+    assert.equal((await request(route)).data.services[0].price, 280);
+    await request(route, null, { service: "Review", customerName: "Robin", customerPhone: "1234567891", employee: "Taylor", date: "2035-02-05", time: "09:30 AM", amount: 1 }, 201);
+    const apt = (await request("appointments", staff.token)).data[0];
+    assert.equal(apt.amount, 280);
+    assert.equal(apt.duration, 45);
+    await request("appointments/" + apt._id, staff.token, { status: "COMPLETED" }, 200, "PATCH");
+    await request("masters/" + entry.data._id, token, null, 200, "DELETE");
+    assert.deepEqual((await request(route)).data.services, []);
+    await request("masters", token, { ...service, name: "Review" });
+    await request("appointments/services", token, { services: [] }, 200, "PUT");
+    assert.deepEqual((await request(route)).data.services, []);
+    await request("masters", token, { type: "Leave Type", name: "Study" }, 201);
+    assert.equal((await request("masters?type=Leave%20Type", staff.token)).data[0].name, "Study");
+  });
+  await t.test("stock, failed reservations, custom payments and rounding", async () => {
+    const p = (await request("inventory", token, { name: "Paper", sku: "P1", quantity: 5, minStockThreshold: 3, taxRate: 7.5 }, 201)).data;
+    const product = async () => (await request("inventory/" + p._id, token)).data;
+    const item = { inventoryId: p._id, name: p.name, quantity: 2, unitPrice: 10, taxRate: p.taxRate };
+    const order = { customer: "Robin", paymentMethod: "Local transfer", items: [item] };
+    await request("invoices", token, { ...order, items: [item, { ...item, inventoryId: b.tenant._id }] }, 400);
+    assert.equal((await product()).quantity, 5);
+    const invoice = (await request("invoices", token, order, 201)).data;
+    const route = "invoices/" + invoice._id;
+    assert.equal(invoice.grandTotal, 21.5);
+    assert.equal((await product()).status, "LOW_STOCK");
+    await request(route, token, { items: [{ ...item, quantity: 3 }] }, 200, "PUT");
+    assert.equal((await product()).stockQuantity, 2);
+    const report = async () => (await request("reports/summary", token)).data;
+    assert.equal((await report()).revenue.dailySales.at(-1).sales, 0);
+    await request(route + "/payment", token, { amount: 45 }, 400);
+    await request(route + "/payment", token, { amount: 12.15 });
+    assert.equal((await request(route, token)).data.balanceDue, 20.1);
+    await request(route + "/payment", token, { amount: 20.1 });
+    assert.equal((await request(route, token)).data.status, "PAID");
+    assert.equal((await report()).revenue.totalRevenue, 32.25);
+    assert.equal((await request("analytics", token)).data.summary.totalRevenue, 32.25);
+    await request(route, token, null, 200, "DELETE");
+    assert.equal((await product()).quantity, 5);
+  });
   // EXTRA
   await t.test("deactivation revokes existing access", async () => {
     await request("employees/" + employee.data._id, token, { status: "INACTIVE" }, 200, "PATCH");

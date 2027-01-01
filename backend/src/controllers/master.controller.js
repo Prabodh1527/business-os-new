@@ -13,6 +13,7 @@ export const getMasters = async (req, res) => {
     };
 
     // Optional type filter
+    if (req.query.type && typeof req.query.type !== "string") return res.status(400).json({ success: false, message: "Invalid type." });
     if (req.query.type) {
       filter.type = req.query.type;
     }
@@ -60,6 +61,7 @@ export const createMaster = async (req, res) => {
     }
 
     const normalizedType = type.trim();
+    validateValue(normalizedType, value);
     const normalizedName = name.trim();
 
     // Prevent duplicate active/inactive records
@@ -180,6 +182,7 @@ export const updateMaster = async (req, res) => {
       });
     }
 
+    validateValue(updatedType, value === undefined ? master.value : value);
     master.type = updatedType;
     master.name = updatedName;
 
@@ -261,3 +264,12 @@ export const deleteMaster = async (req, res) => {
     });
   }
 };
+function validateValue(type, value) {
+  if (type === "Services" && value && typeof value === "object" &&
+      (!Number.isFinite(value.price) || value.price < 0 || !Number.isInteger(value.duration) || value.duration <= 0)) {
+    throw new Error("Enter a non-negative price and positive whole minutes.");
+  }
+  if (type === "Tax" && value !== null && value !== "" && (!Number.isFinite(Number(value)) || value < 0 || value > 100)) {
+    throw new Error("Enter a tax percentage from 0 to 100.");
+  }
+}

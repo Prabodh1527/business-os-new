@@ -73,10 +73,6 @@ export default function Business() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadBusiness();
-  }, []);
-
   const loadBusiness = async () => {
     try {
       setLoading(true);
@@ -113,6 +109,10 @@ export default function Business() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadBusiness();
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;

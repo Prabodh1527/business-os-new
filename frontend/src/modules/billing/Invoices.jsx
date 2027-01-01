@@ -215,7 +215,7 @@ export default function Invoices() {
   const handleWhatsAppShare = (inv) => {
     const phone = (inv.customer?.phone || "").replace(/[^0-9]/g, "");
     const isPaid = inv.status === "PAID";
-    const upiId = inv.upiId || "merchant@upi";
+    const upiId = inv.upiId === "merchant@upi" ? "" : inv.upiId;
     const dueStr = inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : "Due upon receipt";
     const balanceDue = inv.balanceDue !== undefined ? inv.balanceDue : inv.grandTotal;
 
@@ -229,7 +229,7 @@ export default function Invoices() {
       `💳 *Balance Due:* ₹${Number(balanceDue || 0).toLocaleString("en-IN")}\n` +
       `📊 *Status:* ${isPaid ? "✅ PAID IN FULL" : "🔴 PAYMENT DUE"}\n` +
       `🗓️ *Due Date:* ${dueStr}\n\n` +
-      (!isPaid
+      (!isPaid && !upiId ? "" : !isPaid
         ? `📲 *Quick UPI Payment:* Pay to UPI ID \`${upiId}\` or scan our counter QR code.\n\n`
         : "🎉 *Thank you for your payment!*\n\n") +
       `_Please reply to this message if you have any questions._`;
@@ -656,12 +656,12 @@ export default function Invoices() {
               </table>
 
               <div className="flex justify-between items-end border-t border-slate-200 pt-4">
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                {selectedInvoice.balanceDue > 0 && selectedInvoice.upiId && selectedInvoice.upiId !== "merchant@upi" && (<div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <QRCodeSVG
                     value={`upi://pay?pa=${
-                      selectedInvoice.upiId || "merchant@upi"
+                      encodeURIComponent(selectedInvoice.upiId)
                     }&pn=${encodeURIComponent(
-                      selectedInvoice.customer?.name || "Merchant"
+                      "Merchant"
                     )}&am=${
                       selectedInvoice.balanceDue !== undefined
                         ? selectedInvoice.balanceDue
@@ -672,10 +672,10 @@ export default function Invoices() {
                   <div className="text-xs">
                     <p className="font-bold text-slate-800">Scan & Pay (UPI)</p>
                     <p className="text-slate-500">
-                      ID: {selectedInvoice.upiId || "merchant@upi"}
+                      ID: {selectedInvoice.upiId}
                     </p>
                   </div>
-                </div>
+                </div>)}
 
                 <div className="w-52 text-right space-y-1 text-xs">
                   <div className="flex justify-between text-slate-500">

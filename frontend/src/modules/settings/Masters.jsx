@@ -36,6 +36,7 @@ const masterTypes = [
 
 const emptyForm = {
   type: "Services",
+  price: "0", duration: "30", rate: "",
   name: "",
   details: "",
   photoUrl: "",
@@ -105,7 +106,7 @@ function Masters() {
   }, []);
 
   const handleClearAllMasters = async () => {
-    if (!window.confirm("Are you sure you want to clear all master entries? This action cannot be undone.")) {
+    if (!window.confirm("Deactivate all master entries? Existing records will be kept. Add an entry again to restore it.")) {
       return;
     }
     try {
@@ -159,6 +160,8 @@ function Masters() {
       type: item.type,
       name: item.name,
       details: item.details || valObj.message || "",
+      price: valObj.price ?? 0, duration: valObj.duration ?? 30,
+      rate: item.type === "Tax" ? (item.value || item.name.match(/\d+(?:\.\d+)?/)?.[0] || "0") : "",
       photoUrl: valObj.photoUrl || "",
       channel: valObj.channel || "Email",
     });
@@ -180,8 +183,8 @@ function Masters() {
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Please choose an image file under 5MB.");
+    if (file.size > 1024 * 1024) {
+      setError("Please choose an image file under 1MB.");
       return;
     }
     const reader = new FileReader();
@@ -229,7 +232,8 @@ function Masters() {
                 photoUrl: form.photoUrl?.trim() || "",
                 channel: form.channel || "Email",
               }
-            : trimmedDetails,
+            : form.type === "Services" ? { price: Number(form.price), duration: Number(form.duration) }
+            : form.type === "Tax" ? Number(form.rate) : trimmedDetails,
       };
 
       if (editingId) {
@@ -408,7 +412,7 @@ function Masters() {
               title="Clear all master entries from your business database"
             >
               {clearing ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-              <span>{clearing ? "Clearing..." : "Clear All Data"}</span>
+              <span>{clearing ? "Clearing..." : "Deactivate all"}</span>
             </button>
           )}
 
@@ -521,7 +525,17 @@ function Masters() {
               />
             </div>
 
-            {/* DETAILS / CELEBRATION MESSAGE */}
+            {(form.type === "Services" ? [["price", "Price (?)"], ["duration", "Duration (minutes)"]] :
+                form.type === "Tax" ? [["rate", "Tax rate (%)"]] : []).map(([name, label]) => (
+                <label key={name} className="text-sm text-slate-300">
+                  {label}
+                  <input required type="number" name={name} value={form[name]} onChange={handleChange}
+                    min={name === "duration" ? 1 : 0} max={name === "rate" ? 100 : undefined}
+                    step={name === "duration" ? 1 : "0.01"}
+                    className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-white" />
+                </label>
+              ))}
+              {/* DETAILS / CELEBRATION MESSAGE */}
             <div className="md:col-span-2">
               <label className="mb-2 block text-sm font-medium text-slate-300">
                 {form.type === "Birthday & Anniversary Wishes"

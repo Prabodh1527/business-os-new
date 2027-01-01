@@ -11,7 +11,7 @@ import {
   Save,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { bookAppointment } from "@/api/appointments.api";
+import { bookAppointment, fetchBookingServices } from "@/api/appointments.api";
 import { fetchCustomers } from "@/api/crm.api";
 import { fetchEmployees } from "@/api/employees.api";
 
@@ -28,7 +28,7 @@ export default function Booking() {
     date: new Date().toISOString().slice(0, 10),
     time: "10:00",
     duration: "30",
-    amount: "500",
+    amount: "0",
     paymentStatus: "PENDING",
     status: "SCHEDULED",
     notes: "",
@@ -38,26 +38,11 @@ export default function Booking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Load existing customers for quick autofill
-  useEffect(() => {
-    async function loadCustomers() {
-      try {
-        if (token) {
-          const res = await fetchCustomers(token);
-          if (res.success) {
-            setCustomers(res.customers || res.data || []);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load customer list:", err);
-      }
-    }
-    loadCustomers();
-  }, [token]);
-
   const handleChange = (e) => {
+    const service = e.target.name === "service" && services.find(row => row.name === e.target.value);
     setFormData({
       ...formData,
+      ...(service ? { amount: service.price, duration: service.duration } : {}),
       [e.target.name]: e.target.value,
     });
   };
@@ -75,39 +60,28 @@ export default function Booking() {
     } else {
       setFormData({
         ...formData,
-        customer: selectedName,
+        customer: selectedName, customerEmail: "", customerPhone: "",
       });
     }
   };
   const [employees, setEmployees] = useState([]);
 
+  const [services, setServices] = useState([]);
   useEffect(() => {
-    async function loadMasterData() {
+    if (!token) return;
+    let active = true;
+    const load = async (fetcher, set, label) => {
       try {
-        if (token) {
-          const [custRes, invRes, empRes] = await Promise.all([
-            fetchCustomers(token),
-            fetchInventory(token),
-            fetchEmployees(token),
-          ]);
-
-          if (custRes.success) {
-            setCustomers(custRes.customers || custRes.data || []);
-          }
-
-          if (invRes.success) {
-            setServices(invRes.inventory || invRes.data || []);
-          }
-
-          if (empRes.success) {
-            setEmployees(empRes.employees || empRes.data || []);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load masters:", err);
+        const result = await fetcher(token);
+        if (active) set(result.data || result[label] || []);
+      } catch {
+        if (active) setError("Unable to load " + label + ". Refresh to try again.");
       }
-    }
-    loadMasterData();
+    };
+    load(fetchCustomers, setCustomers, "customers");
+    load(fetchEmployees, setEmployees, "employees");
+    load(fetchBookingServices, setServices, "services");
+    return () => { active = false; };
   }, [token]);
 
   const handleSubmit = async (e) => {
@@ -200,7 +174,13 @@ export default function Booking() {
             </div>
           </div>
 
-          {/* Assigned Staff */}
+          <datalist id="staff-list">
+              {employees.filter(row => row.status === "ACTIVE").map(row => <option key={row._id} value={row.name}>{row.role}</option>)}
+            </datalist>
+            <datalist id="service-list">
+              {services.map(row => <option key={row.name} value={row.name}>?{row.price} ? {row.duration} min</option>)}
+            </datalist>
+            {/* Assigned Staff */}
           <div>
             <label className="mb-2 block text-sm text-slate-300">
               Assigned Employee / Specialist
@@ -212,7 +192,7 @@ export default function Booking() {
               />
               <input
                 type="text"
-                name="employee"
+                name="employee" list="staff-list"
                 value={formData.employee}
                 onChange={handleChange}
                 placeholder="e.g. Sneha, Rohit"
@@ -228,7 +208,7 @@ export default function Booking() {
             </label>
             <input
               type="text"
-              name="service"
+              name="service" list="service-list"
               value={formData.service}
               onChange={handleChange}
               placeholder="Haircut, Consultation, Spa..."
@@ -249,7 +229,7 @@ export default function Booking() {
               />
               <input
                 type="number"
-                name="amount"
+                name="amount" step="0.01"
                 min="0"
                 value={formData.amount}
                 onChange={handleChange}
@@ -307,7 +287,7 @@ export default function Booking() {
             </label>
             <input
               type="number"
-              name="duration"
+              name="duration" step="1"
               min="5"
               step="5"
               value={formData.duration}

@@ -29,7 +29,6 @@ export default function Register() {
     setLoading(true);
 
     try {
-      console.log("Sending signup request with form:", form);
 
       const result = await signUp(form);
 
@@ -102,7 +101,7 @@ export default function Register() {
               })
             }
             className="w-full rounded-xl border border-slate-700 bg-slate-900 py-3 pl-3 pr-10 text-sm text-white outline-none focus:border-indigo-500"
-            placeholder="Create password"
+            minLength={8} placeholder="At least 8 characters"
           />
           <button
             type="button"

@@ -7,7 +7,6 @@ import {
 
 const API_BASE =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  (typeof process !== "undefined" && process.env?.REACT_APP_API_URL) ||
   "http://localhost:5000";
 
 const AuthContext = createContext(null);
@@ -35,7 +34,7 @@ export function AuthProvider({ children }) {
       );
 
       const payload = JSON.parse(jsonPayload);
-      if (!payload.exp) return false;
+      if (!payload.exp) return true;
 
       // 5-second buffer to prevent edge-case timing errors
       return Date.now() >= payload.exp * 1000 - 5000;
@@ -89,7 +88,7 @@ export function AuthProvider({ children }) {
       }
 
       // Verify token validity on initialization
-      if (storedToken && !isTokenExpired(storedToken)) {
+      if (storedUser && storedToken && !isTokenExpired(storedToken)) {
         setToken(storedToken);
         if (storedUser) setUser(storedUser);
       } else {
@@ -106,7 +105,9 @@ export function AuthProvider({ children }) {
   // Sync session state across multiple tabs or external clear calls
   useEffect(() => {
     const handleStorageChange = (e) => {
-      if (e.key === "token" || e.key === "business-os-auth") {
+      if (e.key === "business-os-auth" && e.newValue) {
+        window.location.reload();
+      } else if (e.key === "token" || e.key === "business-os-auth") {
         if (!e.newValue) {
           setUser(null);
           setToken(null);
@@ -151,6 +152,7 @@ export function AuthProvider({ children }) {
         };
       }
 
+      localStorage.setItem("business-os-onboarding", userObj.role === "EMPLOYEE" || userObj.onboardingCompleted ? "completed" : "pending");
       persistAuth(userObj, jwtToken);
 
       return {

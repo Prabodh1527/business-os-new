@@ -161,7 +161,7 @@ export default function Appointments() {
 
       if (apt.status === "COMPLETED") {
         completedCount++;
-      } else if (apt.status === "SCHEDULED" || apt.status === "CONFIRMED") {
+      } else if (apt.date >= todayStr && ["SCHEDULED", "CONFIRMED"].includes(apt.status)) {
         upcomingCount++;
       }
     });
@@ -320,7 +320,7 @@ export default function Appointments() {
       "Status",
     ];
 
-    const rows = appointments.map((a) => [
+    const rows = filteredAppointments.map((a) => [
       a.appointmentId,
       `"${a.customer?.name || ""}"`,
       `"${a.service || ""}"`,
@@ -348,16 +348,16 @@ export default function Appointments() {
 
     return appointments.filter((item) => {
       const matchesSearch =
-        item.customer?.name?.toLowerCase().includes(search.toLowerCase()) ||
-        item.service?.toLowerCase().includes(search.toLowerCase()) ||
-        item.employee?.toLowerCase().includes(search.toLowerCase()) ||
-        item.appointmentId?.toLowerCase().includes(search.toLowerCase());
+        item.customer?.name?.toLowerCase().includes(search.trim().toLowerCase()) ||
+        item.service?.toLowerCase().includes(search.trim().toLowerCase()) ||
+        item.employee?.toLowerCase().includes(search.trim().toLowerCase()) ||
+        item.appointmentId?.toLowerCase().includes(search.trim().toLowerCase());
 
       if (!matchesSearch) return false;
 
       if (statusFilter === "TODAY") return item.date && item.date.startsWith(todayStr);
-      if (statusFilter === "UPCOMING") return item.status === "SCHEDULED" || item.status === "CONFIRMED";
-      if (statusFilter === "COMPLETED") return item.status === "COMPLETED";
+      if (statusFilter === "UPCOMING") return item.date >= todayStr && ["SCHEDULED", "CONFIRMED"].includes(item.status);
+      if (statusFilter !== "ALL") return item.status === statusFilter;
 
       return true;
     });
@@ -472,8 +472,8 @@ export default function Appointments() {
             />
           </div>
 
-          <div className="flex gap-2">
-            {["ALL", "TODAY", "UPCOMING", "COMPLETED"].map((tab) => (
+          <div className="flex flex-wrap gap-2">
+            {["ALL", "TODAY", "UPCOMING", ...new Set(appointments.map(row => row.status))].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
@@ -490,6 +490,10 @@ export default function Appointments() {
         </div>
       </div>
 
+      <div className="flex items-center gap-3 text-sm text-slate-400">
+        {filteredAppointments.length} of {appointments.length} appointments
+        {(search || statusFilter !== "ALL") && <button type="button" className="text-indigo-300" onClick={() => { setSearch(""); setStatusFilter("ALL"); }}>Reset filters</button>}
+      </div>
       {/* Appointments Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
         {loading ? (
@@ -497,7 +501,7 @@ export default function Appointments() {
         ) : filteredAppointments.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-12 text-center">
             <CalendarDays size={36} className="mb-3 text-slate-600" />
-            <h3 className="text-lg font-semibold text-white">No appointments scheduled</h3>
+            <h3 className="text-lg font-semibold text-white">{appointments.length ? "No matching appointments" : "No appointments scheduled"}</h3>
             <p className="mt-1 max-w-sm text-sm text-slate-400">
               {search
                 ? "No booking matches your search query."
@@ -672,7 +676,7 @@ export default function Appointments() {
                             <span className="font-semibold text-white text-sm">{svc.name}</span>
                             <div className="flex items-center gap-3 text-xs text-slate-400">
                               <span className="flex items-center gap-1 text-indigo-400">
-                                <Clock size={12} /> {svc.duration} mins
+                                <Clock3 size={12} /> {svc.duration} mins
                               </span>
                               <span className="font-bold text-emerald-400">
                                 ₹{Number(svc.price || 0).toLocaleString("en-IN")}

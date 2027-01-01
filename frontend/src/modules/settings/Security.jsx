@@ -82,7 +82,7 @@ export default function Security() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/auth/update-password",
+        (import.meta.env.VITE_API_URL || "http://localhost:5000") + "/api/auth/update-password",
         {
           method: "PUT",
           headers: {
@@ -162,7 +162,7 @@ export default function Security() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/auth/account",
+        (import.meta.env.VITE_API_URL || "http://localhost:5000") + "/api/auth/account",
         {
           method: "DELETE",
           headers: {

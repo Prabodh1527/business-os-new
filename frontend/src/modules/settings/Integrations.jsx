@@ -294,7 +294,7 @@ export default function Integrations() {
       );
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      } catch (e) {}
+      } catch { console.warn("Unable to save integration preferences."); }
       return updated;
     });
   };

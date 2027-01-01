@@ -41,8 +41,11 @@ export default function MyLeaves() {
       ]);
       setHistory(leaveRes.leaves || leaveRes.data || []);
       setBalances(balRes.balance || balRes.data || []);
-      if (mastersRes.data?.masters?.length > 0) {
-        setLeaveTypesMaster(mastersRes.data.masters.map((m) => m.name));
+      const names = mastersRes.data.masters.map(m => m.name);
+      const choices = names.length ? names : (balRes.balance || []).map(row => row.type);
+      if (choices.length) {
+        setLeaveTypesMaster(choices);
+        setForm(previous => choices.includes(previous.type) ? previous : { ...previous, type: choices[0] });
       }
     } catch (loadError) {
       setError(loadError.message || "Unable to load leave requests.");
@@ -163,20 +166,11 @@ export default function MyLeaves() {
               onChange={(e) => setForm({ ...form, type: e.target.value })}
               className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-xs text-white outline-none focus:border-indigo-500"
             >
-              {balances.length > 0 ? (
-                balances.map((b, idx) => (
-                  <option key={idx} value={b.type}>
-                    {b.type} ({b.remaining} remaining, {b.isPaid ? "Paid" : "Unpaid"})
-                  </option>
-                ))
-              ) : (
-                leaveTypesMaster.map((t, idx) => (
-                  <option key={idx} value={t}>
-                    {t}
-                  </option>
-                ))
-              )}
-            </select>
+              {leaveTypesMaster.map(type => {
+                  const balance = balances.find(row => row.type === type);
+                  return <option key={type} value={type}>{type}{balance ? " (" + balance.remaining + " remaining)" : ""}</option>;
+                })}
+              </select>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

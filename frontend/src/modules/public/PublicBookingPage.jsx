@@ -245,7 +245,8 @@ export default function PublicBookingPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">
-              {business.services?.map((svc) => (
+              {!business.services?.length && <p className="text-slate-300 md:col-span-3">No services are available for online booking. Please contact the business directly.</p>}
+                {business.services?.map((svc) => (
                 <div
                   key={svc.id}
                   onClick={() => setSelectedService(svc)}

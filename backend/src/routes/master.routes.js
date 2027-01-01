@@ -20,32 +20,16 @@ router.use(protect);
 // CLEAR ALL MASTERS (WIPE DATA)
 // DELETE /api/masters/clear-all
 // ==========================================
-router.delete("/clear-all", async (req, res) => {
+async function clearMasters(req, res, next) {
   try {
     const Master = (await import("../models/Master.js")).default;
-    const result = await Master.deleteMany({ tenantId: req.tenantId });
-    return res.status(200).json({
-      success: true,
-      message: "All master data removed.",
-      deletedCount: result.deletedCount,
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    const result = await Master.updateMany({ tenantId: req.tenantId, isActive: true }, { $set: { isActive: false } });
+    res.json({ success: true, message: "Master entries deactivated.", deletedCount: result.modifiedCount });
+  } catch (error) {
+    next(error);
   }
-});
-router.post("/clear-all", async (req, res) => {
-  try {
-    const Master = (await import("../models/Master.js")).default;
-    const result = await Master.deleteMany({ tenantId: req.tenantId });
-    return res.status(200).json({
-      success: true,
-      message: "All master data removed.",
-      deletedCount: result.deletedCount,
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-});
+}
+router.route("/clear-all").delete(clearMasters).post(clearMasters);
 
 // ==========================================
 // MASTER COLLECTION

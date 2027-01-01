@@ -31,6 +31,7 @@ import InventoryAlerts from "@/components/dashboard/InventoryAlerts";
 export default function Dashboard() {
   const { token, user } = useAuth();
 
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [business, setBusiness] = useState(null);
 
@@ -76,6 +77,7 @@ export default function Dashboard() {
           }
         }
       } catch (err) {
+        if (isMounted) setError("We could not load your dashboard. Check your connection and try again.");
         console.error("Dashboard data load error:", err);
       } finally {
         if (isMounted) {
@@ -90,6 +92,8 @@ export default function Dashboard() {
       isMounted = false;
     };
   }, [token]);
+
+  if (error) return <div role="alert" className="rounded-2xl bg-slate-900 p-6 text-slate-200">{error} <button onClick={() => window.location.reload()} className="text-indigo-300">Retry</button></div>;
 
   const { summary, lowStockItems, monthlyRevenue, recentActivities, upcomingAppointments } = analytics;
 
@@ -110,7 +114,7 @@ export default function Dashboard() {
     return "Good evening";
   };
 
-  const healthScore = summary.healthScore || (isFreshWorkspace ? 0 : 75);
+  const healthScore = summary.healthScore ?? 0;
 
   const stats = [
     {

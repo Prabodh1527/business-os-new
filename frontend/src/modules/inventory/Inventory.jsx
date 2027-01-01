@@ -1,9 +1,9 @@
+import API from "@/api/axios";
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
 const API_BASE =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
-  (typeof process !== 'undefined' && process.env?.REACT_APP_API_URL) ||
   'http://localhost:5000';
 
 const API_URL = `${API_BASE}/api/inventory`;
@@ -11,7 +11,7 @@ const API_URL = `${API_BASE}/api/inventory`;
 const INITIAL_FORM = {
   sku: '',
   name: '',
-  category: 'Hardware',
+  category: '',
   unitPrice: 0,
   taxRate: 18,
   stockQuantity: 10,
@@ -33,8 +33,15 @@ const findArrayInObject = (obj) => {
 };
 
 export default function Inventory() {
-  const { token, signOut } = useAuth ? useAuth() : {};
+  const { token, signOut } = useAuth();
 
+  const [errorMessage, setErrorMessage] = useState('');
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    if (token) API.get("/masters?type=Product Category")
+      .then(({ data }) => setCategories(data.masters.map(row => row.name)))
+      .catch(() => setErrorMessage("Unable to load categories. You can still enter a category manually."));
+  }, [token]);
   const [items, setItems] = useState([]);
   const [stats, setStats] = useState({
     totalItems: 0,
@@ -43,7 +50,7 @@ export default function Inventory() {
     outOfStockCount: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -171,7 +178,7 @@ export default function Inventory() {
     setFormData({
       sku: item.sku || '',
       name: item.name || '',
-      category: item.category || 'Hardware',
+      category: item.category || '',
       unitPrice: item.unitPrice ?? 0,
       taxRate: item.taxRate ?? 18,
       stockQuantity: item.stockQuantity ?? 0,
@@ -442,9 +449,10 @@ export default function Inventory() {
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Category</label>
+                  <datalist id="product-categories">{categories.map(name => <option key={name} value={name} />)}</datalist>
                   <input
                     type="text"
-                    placeholder="e.g. Services, Hardware"
+                    list="product-categories" placeholder="Choose or type a category"
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                     className="w-full bg-[#1A2234] border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-indigo-500"

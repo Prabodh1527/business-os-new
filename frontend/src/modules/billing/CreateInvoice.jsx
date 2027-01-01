@@ -29,8 +29,8 @@ export default function CreateInvoice() {
 
   const [businessType, setBusinessType] = useState("SERVICE");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
-  const [upiId, setUpiId] = useState("merchant@upi");
-  const [dueDate, setDueDate] = useState(
+  const [upiId, setUpiId] = useState("");
+  const [dueDate, setDueDate] = useState(() =>
     new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   );
   const [notes, setNotes] = useState("");
@@ -40,6 +40,7 @@ export default function CreateInvoice() {
     { catalogId: "", name: "", quantity: 1, unitPrice: 0, taxRate: 0 },
   ]);
 
+  const [customers, setCustomers] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -56,6 +57,8 @@ export default function CreateInvoice() {
   // Load Payment Methods and Tax Masters
   useEffect(() => {
     if (!token) return;
+    API.get("/customers").then(({ data }) => setCustomers(data.customers || data.data || []))
+      .catch(() => setError("Customer suggestions are unavailable. Enter customer details manually."));
     const loadMasters = async () => {
       try {
         const [pmRes, taxRes] = await Promise.all([
@@ -64,13 +67,14 @@ export default function CreateInvoice() {
         ]);
         if (pmRes.data?.masters?.length > 0) {
           setPaymentMethodsList(pmRes.data.masters);
+          if (!editId) setPaymentMethod(pmRes.data.masters[0].name);
         }
         if (taxRes.data?.masters?.length > 0) {
           const rates = taxRes.data.masters.map((m) => {
-            if (m.value !== null && m.value !== undefined && !isNaN(Number(m.value))) {
+            if (m.value !== "" && m.value !== null && m.value !== undefined && !isNaN(Number(m.value))) {
               return Number(m.value);
             }
-            const match = m.name?.match(/\d+/);
+            const match = m.name?.match(/\d+(?:\.\d+)?/);
             return match ? Number(match[0]) : 0;
           });
           setTaxMasters([...new Set(rates)].sort((a, b) => a - b));
@@ -80,7 +84,7 @@ export default function CreateInvoice() {
       }
     };
     loadMasters();
-  }, [token]);
+  }, [token, editId]);
 
   // Load Invoice if in Edit Mode
   useEffect(() => {
@@ -106,7 +110,7 @@ export default function CreateInvoice() {
           if (Array.isArray(inv.items) && inv.items.length > 0) {
             setItems(
               inv.items.map((i) => ({
-                catalogId: i.inventoryId || i._id || "",
+                catalogId: i.inventoryId || "",
                 name: i.name || i.description || "",
                 quantity: Number(i.quantity) || 1,
                 unitPrice: Number(i.unitPrice) || 0,
@@ -144,6 +148,14 @@ export default function CreateInvoice() {
   }, [token]);
 
   const handleCustomerChange = (e) => {
+    if (e.target.name === "name") {
+      const matches = customers.filter(c => c.name === e.target.value);
+      if (matches.length === 1) {
+        const { name, email, phone } = matches[0];
+        setCustomer({ name, email: email || "", phone: phone || "" });
+        return;
+      }
+    }
     setCustomer({ ...customer, [e.target.name]: e.target.value });
   };
 
@@ -234,7 +246,6 @@ export default function CreateInvoice() {
         discountTotal: Number(discountTotal) || 0,
         items: items.map((item) => ({
           inventoryId: item.catalogId || undefined,
-          _id: item.catalogId || undefined,
           name: item.name,
           description: item.name,
           quantity: Number(item.quantity) || 1,
@@ -295,10 +306,10 @@ export default function CreateInvoice() {
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <label className="mb-2 block text-xs text-slate-400">
-                Customer Name <span className="text-rose-400">*</span>
+                Customer Name <datalist id="invoice-customers">{customers.map(c => <option key={c._id} value={c.name}>{c.phone}</option>)}</datalist><span className="text-rose-400">*</span>
               </label>
               <input
-                name="name"
+                name="name" list="invoice-customers"
                 value={customer.name}
                 onChange={handleCustomerChange}
                 placeholder="e.g. Dipti Sharma"
@@ -346,6 +357,7 @@ export default function CreateInvoice() {
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-white outline-none focus:border-indigo-500 text-sm"
               >
+                {editId && !paymentMethodsList.some(row => (row.code || row.name) === paymentMethod) && <option>{paymentMethod}</option>}
                 {paymentMethodsList.map((pm, idx) => {
                   const val = pm.code || pm.name;
                   return (
@@ -473,13 +485,13 @@ export default function CreateInvoice() {
                   <input
                     type="number"
                     min="0"
-                    list="tax-rates-list"
+                    list={"tax-rates-" + index} step="0.01"
                     placeholder="Tax %"
                     value={item.taxRate}
                     onChange={(e) => handleItemChange(index, "taxRate", e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-xs text-center text-white outline-none focus:border-indigo-500"
                   />
-                  <datalist id="tax-rates-list">
+                  <datalist id={"tax-rates-" + index}>
                     {taxMasters.map((rate) => (
                       <option key={rate} value={rate}>
                         {rate}% GST

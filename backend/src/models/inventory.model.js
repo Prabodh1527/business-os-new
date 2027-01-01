@@ -27,39 +27,40 @@ const inventorySchema = new mongoose.Schema(
     },
     // Price fields (supports both price and unitPrice aliases)
     price: {
-      type: Number,
+      type: Number, min: 0,
       required: true,
       default: 0,
     },
     unitPrice: {
-      type: Number,
+      type: Number, min: 0,
       default: 0,
     },
     costPrice: {
-      type: Number,
+      type: Number, min: 0,
       default: 0,
     },
-    // Stock fields (supports both quantity and stockQuantity aliases)
+    taxRate: { type: Number, min: 0, max: 100, default: 0 },
+  // Stock fields (supports both quantity and stockQuantity aliases)
     quantity: {
-      type: Number,
+      type: Number, min: 0,
       required: true,
       default: 0,
     },
     stockQuantity: {
-      type: Number,
+      type: Number, min: 0,
       default: 0,
     },
     // Threshold fields
     reorderLevel: {
-      type: Number,
+      type: Number, min: 0,
       default: 10,
     },
     minStockThreshold: {
-      type: Number,
+      type: Number, min: 0,
       default: 10,
     },
     lowStockLimit: {
-      type: Number,
+      type: Number, min: 0,
       default: 10,
     },
     supplier: {
@@ -92,7 +93,7 @@ inventorySchema.pre("save", function (next) {
   }
 
   // 3. Sync Thresholds
-  const threshold = this.reorderLevel || this.minStockThreshold || this.lowStockLimit || 10;
+  const threshold = this.reorderLevel ?? this.minStockThreshold ?? this.lowStockLimit ?? 10;
   this.reorderLevel = threshold;
   this.minStockThreshold = threshold;
   this.lowStockLimit = threshold;

@@ -60,6 +60,12 @@ router.get("/status", async (req, res) => {
     const envBotToken = process.env.TELEGRAM_BOT_TOKEN || "";
 
     const storedConfig = tenant?.telegramConfig || {};
+    if (req.user.role === "EMPLOYEE") {
+      return res.json({ success: true, data: {
+        connected: Boolean(storedConfig.connected),
+        botUsername: storedConfig.botUsername || "",
+      } });
+    }
     const effectiveToken = storedConfig.botToken || envBotToken;
 
     let botDetails = null;

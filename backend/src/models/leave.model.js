@@ -44,6 +44,11 @@ const leaveSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    isPaid: Boolean,
+    isHalfDay: Boolean,
+    rejectionReason: String,
+    approvedBy: String,
+    approvedAt: Date,
     balance: {
       type: Number,
       default: 10,

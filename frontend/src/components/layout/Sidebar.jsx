@@ -3,7 +3,7 @@ import { getNavigationForRole } from "@/constants/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { ChevronLeft } from "lucide-react";
 
-export default function Sidebar({ business }) {
+export default function Sidebar({ business, onClose, onNavigate }) {
   const { user } = useAuth();
   const navigation = getNavigationForRole(user?.role);
 
@@ -11,7 +11,7 @@ export default function Sidebar({ business }) {
     business?.companyName || "Business OS";
 
   return (
-    <aside className="flex h-screen w-64 flex-col border-r border-slate-800 bg-slate-900/95 backdrop-blur-xl">
+    <aside className="flex h-dvh w-64 flex-col border-r border-slate-800 bg-slate-900/95 backdrop-blur-xl">
       {/* Logo */}
       <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -28,7 +28,7 @@ export default function Sidebar({ business }) {
           </div>
         </div>
 
-        <button className="rounded-xl border border-slate-800 p-1.5 text-slate-400 transition hover:border-indigo-500 hover:bg-slate-800 hover:text-white">
+        <button aria-label="Collapse navigation" onClick={onClose} className="rounded-xl border border-slate-800 p-1.5 text-slate-400 transition hover:border-indigo-500 hover:bg-slate-800 hover:text-white">
           <ChevronLeft size={14} />
         </button>
       </div>
@@ -41,7 +41,7 @@ export default function Sidebar({ business }) {
           return (
             <NavLink
               key={item.label}
-              to={item.path}
+              to={item.path} onClick={onNavigate}
               className={({ isActive }) =>
                 `group flex items-center gap-3 rounded-2xl px-4 py-2.5 transition-all duration-200 ${
                   isActive

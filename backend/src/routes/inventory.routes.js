@@ -82,6 +82,7 @@ router.post('/', async (req, res) => {
     const threshold = Number(minStockThreshold ?? lowStockLimit ?? reorderLevel ?? 5);
     const finalQuantity = Number(stockQuantity ?? stock ?? quantity ?? 0);
 
+    if (!(name || productName)?.trim()) return res.status(400).json({ success: false, message: "Product name is required." });
     const newItem = new Inventory({
       tenantId: req.tenantId,
       userId: req.user?._id || req.user?.id || null,
@@ -149,9 +150,11 @@ router.put('/:id', async (req, res) => {
     }
 
     // Recalculate stock status if quantity changed
-    if (updateData.quantity !== undefined) {
-      const currentQty = updateData.quantity;
-      const currentThreshold = updateData.reorderLevel ?? 5;
+    if (updateData.quantity !== undefined || threshold !== undefined) {
+      const current = await Inventory.findOne({ _id: req.params.id, tenantId: req.tenantId });
+      if (!current) return res.status(404).json({ success: false, message: "Product not found." });
+      const currentQty = updateData.quantity ?? current.quantity;
+      const currentThreshold = updateData.reorderLevel ?? current.minStockThreshold ?? 5;
       updateData.status = currentQty === 0 ? 'OUT_OF_STOCK' : currentQty <= currentThreshold ? 'LOW_STOCK' : 'IN_STOCK';
     }
 

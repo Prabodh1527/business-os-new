@@ -15,7 +15,7 @@ const employeeRoutes = {
   notifications: /^GET \/$|^PATCH \/(read-all|[a-f0-9]{24}\/read)$/i,
   tenant: /^GET \/me$/,
   masters: /^GET \/$/,
-  telegram: /^(GET \/account|POST \/(link-token|unlink))$/,
+  telegram: /^(GET \/(account|status)|POST \/(link-token|unlink))$/,
   auth: /^PUT \/update-password$/,
   ai: /^POST \/chat$/,
 };

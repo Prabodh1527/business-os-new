@@ -57,10 +57,10 @@ const invoiceSchema = new mongoose.Schema(
     currency: { type: String, default: "INR" },
     paymentMethod: {
       type: String,
-      enum: ["UPI", "CARD", "CASH", "BANK_TRANSFER", "NET_BANKING", "PENDING"],
+      trim: true, maxlength: 120,
       default: "PENDING",
     },
-    upiId: { type: String, default: "merchant@upi" },
+    upiId: { type: String, default: "" },
 
     status: {
       type: String,
@@ -71,12 +71,12 @@ const invoiceSchema = new mongoose.Schema(
     dueDate: { type: Date },
     notes: { type: String, default: "" },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 // Auto-calculate balanceDue and status before validation
 invoiceSchema.pre("validate", function (next) {
-  this.balanceDue = Math.max(0, (this.grandTotal || 0) - (this.amountPaid || 0));
+  this.balanceDue = Math.max(0, Math.round((this.grandTotal - this.amountPaid) * 100) / 100);
 
   if (this.status !== "CANCELLED" && this.status !== "REFUNDED") {
     if (this.balanceDue === 0 && this.grandTotal > 0) {
@@ -85,6 +85,8 @@ invoiceSchema.pre("validate", function (next) {
       this.status = "PARTIAL";
     } else if (this.dueDate && new Date() > this.dueDate && this.balanceDue > 0) {
       this.status = "OVERDUE";
+    } else {
+      this.status = "PENDING";
     }
   }
 

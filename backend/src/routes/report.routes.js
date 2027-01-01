@@ -21,12 +21,12 @@ router.get("/summary", async (req, res) => {
 
     const [invoices, inventory, customers, employees, expenses, appointments, attendances, payrolls] =
       await Promise.all([
-        Invoice.find({ tenantId }).populate("customer", "name phone email").sort({ createdAt: -1 }),
+        Invoice.find({ tenantId }).sort({ createdAt: -1 }),
         Inventory.find({ tenantId }).sort({ quantity: 1 }),
         Customer.find({ tenantId }).sort({ createdAt: -1 }),
         Employee.find({ tenantId }),
         Expense.find({ tenantId }).sort({ date: -1 }),
-        Appointment.find({ tenantId }).populate("customerId", "name phone").populate("assignedEmployeeId", "name").sort({ date: -1 }),
+        Appointment.find({ tenantId }).sort({ date: -1 }),
         Attendance.find({ tenantId }).sort({ date: -1 }).limit(200),
         Payroll.find({ tenantId }).sort({ createdAt: -1 }),
       ]);
@@ -45,7 +45,7 @@ router.get("/summary", async (req, res) => {
     });
 
     // Customer spending map
-    const customerSpendMap = {};
+    const customerSpendMap = Object.create(null);
 
     // 7-day daily sales map
     const now = new Date();
@@ -73,10 +73,11 @@ router.get("/summary", async (req, res) => {
         pendingRevenue += balance;
       }
 
+      if (!["PAID", "PARTIAL"].includes(inv.status)) return;
       // Monthly aggregation
       const invDate = inv.createdAt ? new Date(inv.createdAt) : new Date();
       const monthName = months[invDate.getMonth()];
-      if (monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
+      if (invDate.getFullYear() === now.getFullYear() && monthName && (inv.status === "PAID" || inv.status === "PARTIAL")) {
         monthlyRevenueMap[monthName] += paid > 0 ? paid : grandTotal;
       }
 
@@ -89,7 +90,7 @@ router.get("/summary", async (req, res) => {
 
       // Payment method
       const method = (inv.paymentMethod || "").toUpperCase();
-      if (paymentMethods[method] !== undefined) {
+      if (Object.hasOwn(paymentMethods, method)) {
         paymentMethods[method] += paid > 0 ? paid : grandTotal;
       } else {
         paymentMethods.OTHER += paid > 0 ? paid : grandTotal;
@@ -116,7 +117,7 @@ router.get("/summary", async (req, res) => {
     let totalStockValue = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
-    const categoryStats = {};
+    const categoryStats = Object.create(null);
     const criticalItems = [];
 
     inventory.forEach((item) => {
@@ -163,7 +164,7 @@ router.get("/summary", async (req, res) => {
 
     // 3. Expenses Analytics
     let totalExpenses = 0;
-    const expenseCategoryMap = {};
+    const expenseCategoryMap = Object.create(null);
     expenses.forEach((exp) => {
       const amt = Number(exp.amount || 0);
       totalExpenses += amt;
@@ -172,7 +173,7 @@ router.get("/summary", async (req, res) => {
 
       const expDate = exp.date ? new Date(exp.date) : new Date(exp.createdAt || Date.now());
       const mName = months[expDate.getMonth()];
-      if (mName) {
+      if (expDate.getFullYear() === now.getFullYear() && mName) {
         monthlyExpenseMap[mName] += amt;
       }
     });
@@ -190,7 +191,7 @@ router.get("/summary", async (req, res) => {
 
     // 4. Employee & Attendance Analytics
     let totalPayroll = 0;
-    const departmentMap = {};
+    const departmentMap = Object.create(null);
     employees.forEach((emp) => {
       const sal = Number(emp.salary || emp.baseSalary || 0);
       totalPayroll += sal;
@@ -232,7 +233,7 @@ router.get("/summary", async (req, res) => {
     });
 
     // 6. Net Profit
-    const netProfit = Math.max(0, totalRevenue - totalExpenses);
+    const netProfit = totalRevenue - totalExpenses;
     const profitMargin = totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0;
 
     // Recent Invoices formatted
@@ -244,7 +245,7 @@ router.get("/summary", async (req, res) => {
       amountPaid: Number(inv.amountPaid || 0),
       balanceDue: Number(inv.balanceDue || 0),
       status: inv.status || "PENDING",
-      paymentMethod: inv.paymentMethod || "UPI",
+      paymentMethod: inv.paymentMethod || "PENDING",
       createdAt: inv.createdAt,
     }));
 

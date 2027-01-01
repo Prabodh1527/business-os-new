@@ -1,3 +1,5 @@
+import { bookingServices } from "../services/bookingServices.js";
+import Master from "../models/Master.js";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -76,31 +78,8 @@ router.get("/", async (req, res) => {
 // ==========================================
 router.get("/services", async (req, res) => {
   try {
-    const Master = (await import("../models/Master.js")).default;
-    const masterServices = await Master.find({
-      tenantId: req.tenantId,
-      type: "Services",
-      isActive: true,
-    });
-
-    if (masterServices && masterServices.length > 0) {
-      const services = masterServices.map((m) => ({
-        name: m.name,
-        duration: m.value?.duration || 30,
-        price: m.value?.price || 0,
-        description: m.details || "",
-      }));
-      return res.status(200).json({ success: true, data: services });
-    }
-
-    const tenant = (await Tenant.findById(req.tenantId)) || (await Tenant.findOne({ ownerId: req.user?._id }));
-    const defaultServices = [
-      { name: "Executive Consultation", duration: 45, price: 1500, description: "One-on-one session with our senior specialist." },
-      { name: "Standard Service Appointment", duration: 30, price: 800, description: "Full comprehensive business service session." },
-      { name: "Quick Follow-up / Review", duration: 20, price: 500, description: "Status check and operational assessment." },
-    ];
-    const services = tenant?.bookingServices?.length > 0 ? tenant.bookingServices : defaultServices;
-    return res.status(200).json({ success: true, data: services });
+    const tenant = await Tenant.findById(req.tenantId);
+    return res.json({ success: true, data: await bookingServices(tenant) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -119,27 +98,29 @@ router.put("/services", async (req, res) => {
     const tenant = (await Tenant.findById(req.tenantId)) || (await Tenant.findOne({ ownerId: req.user?._id }));
     if (!tenant) return res.status(404).json({ success: false, message: "Tenant not found." });
 
+    const names = new Set();
+    const scope = { tenantId: req.tenantId, type: "Services" };
+    for (const svc of services) {
+      const name = typeof svc?.name === "string" && svc.name.trim();
+      if (!name || names.has(name.toLowerCase()) || !Number.isFinite(Number(svc.price)) ||
+          Number(svc.price) < 0 || !Number.isInteger(Number(svc.duration)) || Number(svc.duration) <= 0) {
+        return res.status(400).json({ success: false, message: "Use unique names, non-negative prices and positive whole minutes." });
+      }
+      names.add(name.toLowerCase());
+    }
+    const active = [];
+    for (const svc of services) {
+      const name = svc.name.trim();
+      const entry = await Master.findOneAndUpdate(
+        { ...scope, name },
+        { $set: { name, details: svc.description || "", value: { price: Number(svc.price), duration: Number(svc.duration) }, isActive: true } },
+        { upsert: true, new: true, collation: { locale: "en", strength: 2 } }
+      );
+      active.push(entry._id);
+    }
+    await Master.updateMany({ ...scope, _id: { $nin: active } }, { $set: { isActive: false } });
     tenant.bookingServices = services;
     await tenant.save();
-
-    // Synchronize to Masters collection
-    const Master = (await import("../models/Master.js")).default;
-    for (const svc of services) {
-      if (svc.name) {
-        await Master.findOneAndUpdate(
-          { tenantId: req.tenantId, type: "Services", name: svc.name },
-          {
-            tenantId: req.tenantId,
-            type: "Services",
-            name: svc.name,
-            details: svc.description || `₹${svc.price || 0} • ${svc.duration || 30} mins`,
-            value: { price: Number(svc.price) || 0, duration: Number(svc.duration) || 30 },
-            isActive: true,
-          },
-          { upsert: true, new: true }
-        ).catch(() => {});
-      }
-    }
 
     return res.status(200).json({
       success: true,

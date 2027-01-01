@@ -86,7 +86,9 @@ export default function Tasks() {
       setTasks(taskRes.tasks || taskRes.data || []);
       setEmployees(empRes.employees || empRes.data || []);
       if (priorityRes.data?.masters?.length > 0) {
-        setPrioritiesMaster(priorityRes.data.masters.map((m) => m.name));
+        const names = priorityRes.data.masters.map((m) => m.name);
+        setPrioritiesMaster(names);
+        setForm(previous => names.includes(previous.priority) ? previous : { ...previous, priority: names[0] });
       }
     } catch (err) {
       console.error("Failed to load tasks:", err);
