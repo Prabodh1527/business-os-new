@@ -26,6 +26,7 @@ API.interceptors.response.use(
   (error) => {
     if (error.response && error.response.status === 401) {
       console.warn('Unauthorized or token expired. Redirecting to login.');
+      localStorage.removeItem('business-os-auth');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       if (window.location.pathname !== '/login') {

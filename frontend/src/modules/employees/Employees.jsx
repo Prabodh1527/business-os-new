@@ -142,7 +142,8 @@ export default function Employees() {
     try {
       const res = await createEmployee(form, token);
       if (res.success) {
-        alert("Employee added successfully! Login credentials dispatched via email.");
+        if (res.temporaryPassword) window.prompt(res.message + " Copy it now. It will only be shown once.", res.temporaryPassword);
+        else alert(res.message || "Employee added successfully.");
         setForm({
           name: "",
           role: "",

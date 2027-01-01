@@ -23,7 +23,7 @@ router.get("/", async (req, res) => {
     if (isEmployeeUser(req)) {
       const identity = await getEmployeeIdentity(req);
       if (identity) {
-        filter.employee = { $in: [identity.name, identity.employeeId, identity.email].filter(Boolean) };
+        filter.employee = { $in: [identity.assignmentName, identity.employeeId, identity.email].filter(Boolean) };
       }
     }
 
@@ -281,7 +281,7 @@ const handleUpdateAppointment = async (req, res) => {
         {
           _id: req.params.id,
           tenantId: req.tenantId,
-          employee: { $in: [identity.name, identity.employeeId, identity.email].filter(Boolean) },
+          employee: { $in: [identity.assignmentName, identity.employeeId, identity.email].filter(Boolean) },
         },
         { $set: changes },
         { new: true, runValidators: true }

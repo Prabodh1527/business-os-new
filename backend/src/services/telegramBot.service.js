@@ -1315,7 +1315,7 @@ export async function handleTelegramUpdate(botToken, tenantId, update) {
         const tasks = await Task.find({
           tenantId,
           status: { $ne: "Completed" },
-          $or: [{ assignedTo: profile.name }, ...(profile.email ? [{ assignedToEmail: profile.email }] : [])],
+          assignedToEmail: profile.email || { $in: [] },
         }).limit(5);
 
         if (!tasks || tasks.length === 0) {
@@ -1346,7 +1346,7 @@ export async function handleTelegramUpdate(botToken, tenantId, update) {
 
       if (action.startsWith("task_select_")) {
         const taskId = action.replace("task_select_", "");
-        const task = await Task.findById(taskId);
+        const task = await Task.findOne({ _id: taskId, tenantId, assignedToEmail: profile.email || { $in: [] } });
         if (!task) return;
 
         await editTelegramMessage(
@@ -1372,7 +1372,7 @@ export async function handleTelegramUpdate(botToken, tenantId, update) {
         const taskId = parts[2];
         const newStatus = parts.slice(3).join("_");
 
-        const updated = await Task.findByIdAndUpdate(taskId, { $set: { status: newStatus } }, { new: true });
+        const updated = await Task.findOneAndUpdate({ _id: taskId, tenantId, assignedToEmail: profile.email || { $in: [] } }, { $set: { status: newStatus } }, { new: true, runValidators: true });
 
         if (updated) {
           const { notifyTaskEvent } = await import("./telegramNotifier.service.js");

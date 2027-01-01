@@ -354,10 +354,10 @@ router.post("/", async (req, res) => {
       });
     }
 
-    if (!email || !email.trim()) {
+    if (typeof email !== "string" || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim())) {
       return res.status(400).json({
         success: false,
-        message: "Employee email is required.",
+        message: "Enter one valid employee email.",
       });
     }
 
@@ -386,10 +386,9 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
-    const employeeId = `EMP-${randomSuffix}`;
+    const employeeId = "EMP-" + crypto.randomBytes(6).toString("hex").toUpperCase();
 
-    const tempPassword = `Pass@${crypto.randomBytes(3).toString("hex")}`;
+    const tempPassword = `Pass@${crypto.randomBytes(12).toString("hex")}`;
     const hashedPassword = await bcrypt.hash(tempPassword, 10);
 
     const newEmployee = await Employee.create({
@@ -410,6 +409,7 @@ router.post("/", async (req, res) => {
         name: name.trim(),
         email: normalizedEmail,
         password: hashedPassword,
+        status: newEmployee.status,
         role: "EMPLOYEE",
         tenantId: req.tenantId,
         tenantDbName: undefined,
@@ -429,14 +429,16 @@ router.post("/", async (req, res) => {
       });
     }
 
+    res.set("Cache-Control", "no-store");
+    const manualDelivery = () => res.status(201).json({
+      success: true,
+      message: "Account created. Email delivery was unavailable. Share the temporary password privately and ask the employee to change it after signing in.",
+      temporaryPassword: tempPassword,
+      employee: newEmployee, data: newEmployee,
+    });
     // Send Login Credentials
     if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return res.status(201).json({
-        success: true,
-        message: "Employee registered successfully, but email credentials could not be sent because SMTP is not configured.",
-        employee: newEmployee,
-        data: newEmployee,
-      });
+      return manualDelivery();
     }
 
     try {
@@ -473,7 +475,7 @@ router.post("/", async (req, res) => {
         `,
       });
     } catch (mailError) {
-      console.error("❌ Employee Email Error:", mailError.message);
+      return manualDelivery();
     }
 
     return res.status(201).json({
@@ -594,7 +596,7 @@ router.delete("/:id", async (req, res) => {
       Employee.deleteOne({ _id: employee._id, tenantId: req.tenantId }),
 
       // Remove employee login account so they can no longer access the portal
-      employee.email ? User.deleteOne({ email: employee.email, tenantId: req.tenantId }) : Promise.resolve(),
+      employee.email ? User.deleteOne({ role: "EMPLOYEE", email: employee.email, tenantId: req.tenantId }) : Promise.resolve(),
 
       // Remove from active Payroll so payslips no longer show in payroll runs
       Payroll.deleteMany({
@@ -679,6 +681,16 @@ router.delete("/:id", async (req, res) => {
 // ==========================================
 const handleUpdateEmployee = async (req, res) => {
   try {
+    const current = await Employee.findOne({ _id: req.params.id, tenantId: req.tenantId });
+    if (!current) return res.status(404).json({ success: false, message: "Employee not found." });
+    delete req.body.employeeId;
+    if (req.body.email !== undefined && req.body.email.trim().toLowerCase() !== current.email) {
+      const email = req.body.email.trim().toLowerCase();
+      if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email) || await User.exists({ email })) {
+        return res.status(400).json({ success: false, message: "Enter a valid, unused email." });
+      }
+      req.body.email = email;
+    }
     const updated = await Employee.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -703,6 +715,8 @@ const handleUpdateEmployee = async (req, res) => {
     // Keep login User record synchronized
     if (updated.email) {
       const userUpdates = {};
+      if (req.body.status) userUpdates.status = updated.status;
+      if (req.body.email) userUpdates.email = updated.email;
       if (req.body.name) userUpdates.name = req.body.name.trim();
       if (req.body.phone !== undefined) userUpdates.phone = req.body.phone;
       if (req.body.role) userUpdates.jobTitle = req.body.role;
@@ -711,9 +725,9 @@ const handleUpdateEmployee = async (req, res) => {
 
       if (Object.keys(userUpdates).length > 0) {
         await User.updateOne(
-          { email: updated.email, tenantId: req.tenantId },
+          { email: current.email, role: "EMPLOYEE", tenantId: req.tenantId },
           { $set: userUpdates }
-        ).catch(() => {});
+        );
       }
     }
 

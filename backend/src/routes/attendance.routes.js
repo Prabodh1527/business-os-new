@@ -20,7 +20,7 @@ router.get("/corrections", async (req, res) => {
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
         ...(identity.email ? [{ employeeEmail: identity.email }] : []),
-        ...(identity.name ? [{ employeeName: identity.name }] : []),
+
       ];
     }
     const corrections = await AttendanceCorrection.find(filter).sort({ createdAt: -1 });
@@ -133,7 +133,7 @@ router.get("/summary", async (req, res) => {
       const identity = await getEmployeeIdentity(req);
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.name ? [{ employeeName: identity.name }] : []),
+
       ];
     } else if (employeeId) {
       filter.employeeId = employeeId;
@@ -241,7 +241,7 @@ router.get("/", async (req, res) => {
       const identity = await getEmployeeIdentity(req);
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
-        ...(identity.name ? [{ employeeName: identity.name }] : []),
+
       ];
     } else if (req.query.employeeId) {
       filter.employeeId = req.query.employeeId;

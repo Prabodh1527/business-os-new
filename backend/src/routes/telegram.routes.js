@@ -24,6 +24,10 @@ const router = express.Router();
  */
 router.post("/webhook/:tenantId", async (req, res) => {
   try {
+    if (!process.env.TELEGRAM_WEBHOOK_SECRET ||
+        req.get("X-Telegram-Bot-Api-Secret-Token") !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+      return res.sendStatus(403);
+    }
     const { tenantId } = req.params;
     const tenant = await Tenant.findOne({ _id: tenantId });
     const botToken = tenant?.telegramConfig?.botToken || process.env.TELEGRAM_BOT_TOKEN;

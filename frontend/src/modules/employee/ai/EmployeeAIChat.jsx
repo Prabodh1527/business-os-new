@@ -164,11 +164,7 @@ export default function EmployeeAIChat() {
         content: m.text,
       }));
 
-      // Augment query with employee persona context
-      const contextualPrompt = `[Context: I am staff member ${user?.name || "an employee"} in department ${user?.department || "Operations"}, employeeId: ${user?.employeeId || ""}. Provide helpful, accurate, and concise operational responses using our live tenant data]. ${query}`;
-
-      // CORRECT PARAMETER ORDER: (message, token, conversationHistory)
-      const res = await sendAIChat(contextualPrompt, token, historyPayload);
+        const res = await sendAIChat(query, token, historyPayload);
       const aiReply =
         res.reply || res.message || "I analyzed your request against your latest operational data.";
 

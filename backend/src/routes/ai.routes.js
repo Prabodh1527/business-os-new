@@ -1,3 +1,8 @@
+import { getEmployeeIdentity, employeeAssignmentFilter } from "../utils/employeeIdentity.js";
+import Task from "../models/task.model.js";
+import Appointment from "../models/appointment.model.js";
+import Leave from "../models/leave.model.js";
+import Attendance from "../models/attendance.model.js";
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
 import { attachTenantDB } from "../middleware/tenant.middleware.js";
@@ -133,6 +138,27 @@ router.post("/chat", async (req, res) => {
       return res.status(400).json({ success: false, message: "Question query is required." });
     }
 
+    const identity = await getEmployeeIdentity(req);
+    if (identity) {
+      const tenantId = req.tenantId;
+      const self = { tenantId, employeeId: identity.employeeId };
+      const category = /leave|holiday|vacation/i.test(message) ? "Leave"
+        : /attendance|clock|hours/i.test(message) ? "Attendance"
+        : /task|to.do/i.test(message) ? "Tasks"
+        : /appointment|visit|schedule/i.test(message) ? "Appointments" : null;
+      const queries = {
+        Tasks: Task.find({ tenantId, ...employeeAssignmentFilter(identity) }).select("title dueDate status").sort({ dueDate: 1 }),
+        Appointments: Appointment.find({ tenantId, employee: { $in: [identity.employeeId, identity.email, identity.assignmentName].filter(Boolean) }, date: { $gte: new Date().toISOString().slice(0, 10) } }).select("date time service status").sort({ date: 1, time: 1 }),
+        Leave: Leave.find(self).select("type from to status").sort({ from: -1 }),
+        Attendance: Attendance.find(self).select("date checkIn checkOut status").sort({ date: -1 }),
+      };
+      let reply = "I can show your tasks, upcoming appointments, leave requests or attendance. Ask your manager about business policies.";
+      if (category) {
+        const records = await queries[category].limit(10).select("-_id").lean();
+        reply = category + " (up to 10 records)\n" + (records.map(row => Object.entries(row).map(([key, value]) => key + ": " + value).join(" ? ")).join("\n") || "No matching records.");
+      }
+      return res.json({ success: true, reply, provider: "personal records" });
+    }
     const tenant = await Tenant.findById(req.tenantId);
 
     // 1. Identify which authoritative tools are needed

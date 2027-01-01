@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
 const JWT_SECRET_KEY =
-  process.env.JWT_SECRET || "business_os_super_secret_key_2026";
+  process.env.JWT_SECRET;
 
 // ==========================================
 // GENERATE JWT

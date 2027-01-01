@@ -2,12 +2,6 @@ import "dotenv/config";
 
 import express from "express";
 import cors from "cors";
-import dns from "node:dns";
-import nodemailer from "nodemailer";
-
-// Force Node.js to use Google & Cloudflare DNS for SRV lookup
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
-
 // Database connection
 import connectDB from "./config/db.js";
 import { createTransporter } from "./utils/email.js";
@@ -41,7 +35,7 @@ import { startTelegramScheduler } from "./services/telegramScheduler.service.js"
 
 // Connect to Master MongoDB is handled in startServer()
 
-const app = express();
+export const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ==========================================
@@ -50,8 +44,9 @@ const PORT = process.env.PORT || 5000;
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, postman) or any origin in production
-      callback(null, true);
+      const allowed = (process.env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
+        .split(",").map(value => value.trim());
+      callback(null, !origin || allowed.includes(origin));
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -65,12 +60,25 @@ app.use(
     ],
   })
 );
-app.options("*", cors());
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: false }));
 
 // ==========================================
+// Reject Mongo operators and dotted field paths before passing input to Mongoose.
+const unsafe = value => value && typeof value === "object" &&
+  Object.entries(value).some(([key, child]) => key.startsWith("$") || key.includes(".") || unsafe(child));
+app.use((req, res, next) => {
+  if (unsafe(req.body) || unsafe(req.query) || Array.isArray(req.body)) {
+    return res.status(400).json({ success: false, message: "Invalid request fields." });
+  }
+  for (const field of ["tenantId", "companyId", "_id", "__v", "createdAt", "updatedAt"]) {
+    if (req.body) delete req.body[field];
+  }
+  next();
+});
+
 // NODEMAILER VERIFY
 // ==========================================
 const startupTransporter = createTransporter();
@@ -136,52 +144,9 @@ app.get("/api/health", (req, res) => {
   res.status(200).json({
     status: "ok",
     message: "Business OS Backend Server is running healthy!",
-    smtpConfigured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
-    smtpUser: process.env.SMTP_USER ? `${process.env.SMTP_USER.slice(0, 3)}***` : "none",
     timestamp: new Date().toISOString(),
   });
 });
-
-app.post("/api/health/test-email", async (req, res) => {
-  try {
-    const to = req.body.to || process.env.SMTP_USER;
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return res.status(400).json({
-        success: false,
-        message: "SMTP_USER or SMTP_PASS is missing in server environment variables.",
-      });
-    }
-
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
-    await transporter.verify();
-
-    await transporter.sendMail({
-      from: `"Business OS Test" <${process.env.SMTP_USER}>`,
-      to,
-      subject: "Business OS - Live Deployment Mail Test",
-      html: "<p>If you received this email, email delivery on your deployed cloud server is 100% operational!</p>",
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: `Test email sent successfully to ${to}`,
-    });
-  } catch (error) {
-    console.error("❌ Live SMTP test failure:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to deliver email through Gmail SMTP",
-    });
-  }
-});
-
 
 // ==========================================
 // 404 HANDLER
@@ -231,5 +196,5 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (process.env.NODE_ENV !== "test") startServer();
 

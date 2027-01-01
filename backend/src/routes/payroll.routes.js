@@ -363,10 +363,11 @@ router.get("/:id/payslip", async (req, res) => {
     const filter = { _id: req.params.id, tenantId: req.tenantId };
     if (isEmployeeUser(req)) {
       const identity = await getEmployeeIdentity(req);
+      filter.status = { $in: ["Approved", "Paid"] };
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
         ...(identity.email ? [{ employeeEmail: identity.email }] : []),
-        ...(identity.name ? [{ employee: identity.name }] : []),
+
       ];
     }
     const record = await Payroll.findOne(filter);
@@ -586,10 +587,11 @@ router.get("/", async (req, res) => {
 
     if (isEmployeeUser(req)) {
       const identity = await getEmployeeIdentity(req);
+      filter.status = { $in: ["Approved", "Paid"] };
       filter.$or = [
         ...(identity.employeeId ? [{ employeeId: identity.employeeId }] : []),
         ...(identity.email ? [{ employeeEmail: identity.email }] : []),
-        ...(identity.name ? [{ employee: identity.name }] : []),
+
       ];
     } else if (req.query.employeeId) {
       filter.employeeId = req.query.employeeId;

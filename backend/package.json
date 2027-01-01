@@ -5,6 +5,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
+    "test": "node --test test/workflows.test.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },
@@ -22,6 +23,7 @@
     "pdfkit": "^0.20.2"
   },
   "devDependencies": {
+    "mongodb-memory-server-core": "^12.1.0",
     "nodemon": "^3.1.14"
   }
 }
